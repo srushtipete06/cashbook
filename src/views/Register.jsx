@@ -17,7 +17,8 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { Button, Card, Checkbox, EmptyState, Input, Kbd, Money, Select, StatusChip, confirmDialog, cx, nextStatus } from '../components/ui.jsx';
+import { Button, Card, CategoryAvatar, Checkbox, EmptyState, Input, Kbd, Money, Select, StatusChip, confirmDialog, cx, nextStatus } from '../components/ui.jsx';
+import { TypeBadge } from './Dashboard.jsx';
 import ProjectionChart from '../components/ProjectionChart.jsx';
 import { buildRegister } from '../lib/ledger.js';
 import { formatCents, parseToCents } from '../lib/money.js';
@@ -175,42 +176,45 @@ export default function Register({ accountId }) {
     <div className="space-y-4 pb-24">
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="text-xs font-medium uppercase tracking-wider text-muted">
-            {account.type} · {account.currencyCode}
+        <div className="flex min-w-0 items-center gap-3">
+          <TypeBadge type={account.type} />
+          <div className="min-w-0">
+          <div className="text-xs text-muted">
+            {account.type} account in {account.currencyCode}
           </div>
-          <h1 className="flex items-center gap-2 truncate text-xl font-semibold">
+          <h1 className="flex items-center gap-2 truncate font-display text-2xl font-semibold leading-tight">
             {account.name}
             <button className="rounded p-1 text-muted hover:bg-surface-2 hover:text-fg" onClick={() => openModal('account', { account })} aria-label="Edit account">
               <Pencil size={14} />
             </button>
           </h1>
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="primary" onClick={() => openModal('transaction', { accountId: account.id })}>
-            <Plus size={15} /> New <Kbd>N</Kbd>
+            <Plus size={15} /> Add <Kbd>N</Kbd>
           </Button>
           <Button onClick={() => openModal('transfer', { fromAccountId: account.id })}>
-            <ArrowLeftRight size={15} /> Transfer
+            <ArrowLeftRight size={15} /> Move money
           </Button>
           <Button onClick={() => openModal('schedule', { accountId: account.id })}>
-            <Repeat size={15} /> Schedule
+            <Repeat size={15} /> Repeat
           </Button>
         </div>
       </div>
 
       {/* Balances */}
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
-        <BalanceTile label="Current" cents={bal.current} currency={currency} hint="Through today" />
-        <BalanceTile label="Cleared" cents={bal.cleared} currency={currency} hint={`${unclearedCount} uncleared`} accent="cleared" />
-        <BalanceTile label="Ending" cents={bal.ending} currency={currency} hint={`Next ${settings.projectionWindowDays} days`} accent="ending" />
+        <BalanceTile label="In hand now" cents={bal.current} currency={currency} hint="Current balance" />
+        <BalanceTile label="Bank confirmed" cents={bal.cleared} currency={currency} hint={`Cleared · ${unclearedCount} pending`} accent="cleared" />
+        <BalanceTile label="After bills" cents={bal.ending} currency={currency} hint={`Ending · next ${settings.projectionWindowDays} days`} accent="ending" />
       </div>
 
       {/* Chart */}
       <Card className="p-3">
         <button className="flex w-full items-center justify-between text-left" onClick={() => setShowChart((v) => !v)} aria-expanded={showChart}>
           <span className="flex items-center gap-2 text-sm font-medium">
-            <ChartArea size={15} className="text-accent" /> Cashflow projection
+            <ChartArea size={15} className="text-accent" /> Where this balance is heading
           </span>
           <span className="text-xs text-muted">{showChart ? 'Hide' : 'Show'}</span>
         </button>
@@ -238,7 +242,7 @@ export default function Register({ accountId }) {
               id="register-search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search payee, notes, category or exact amount"
+              placeholder="Search name, note, category or amount"
               className="pl-8 pr-14"
               onKeyDown={(e) => {
                 if (e.key === 'Escape' && query) {
@@ -304,7 +308,7 @@ export default function Register({ accountId }) {
 
       {/* Register */}
       <Card className="overflow-hidden">
-        <div className="grid grid-cols-[28px_1fr_auto] items-center gap-x-3 border-b border-line bg-surface-2 px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted md:grid-cols-[28px_92px_minmax(0,1fr)_110px_112px_112px_124px]">
+        <div className="grid grid-cols-[28px_1fr_auto] items-center gap-x-3 border-b border-line bg-surface-2 px-3 py-2 text-xs font-medium text-muted md:grid-cols-[28px_92px_minmax(0,1fr)_110px_112px_112px_124px]">
           <Checkbox
             checked={allChecked}
             indeterminate={selectedVisible.length > 0 && !allChecked}
@@ -314,8 +318,8 @@ export default function Register({ accountId }) {
           <span className="hidden md:block">Date</span>
           <span>Payee</span>
           <span className="hidden md:block">Status</span>
-          <span className="hidden text-right md:block">Withdrawal</span>
-          <span className="hidden text-right md:block">Deposit</span>
+          <span className="hidden text-right md:block">Spent</span>
+          <span className="hidden text-right md:block">Received</span>
           <span className="text-right">Balance</span>
         </div>
 
@@ -325,10 +329,10 @@ export default function Register({ accountId }) {
           ) : (
             <EmptyState
               icon={CalendarClock}
-              title="No transactions yet"
+              title="Nothing here yet"
               action={
                 <Button variant="primary" onClick={() => openModal('transaction', { accountId: account.id })}>
-                  <Plus size={15} /> Add the first one
+                  <Plus size={15} /> Add your first entry
                 </Button>
               }
             >
@@ -392,13 +396,13 @@ export default function Register({ accountId }) {
 
 function BalanceTile({ label, cents, currency, hint, accent }) {
   return (
-    <Card className="px-3 py-2.5">
-      <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
+    <Card className="min-w-0 px-2.5 py-2.5 sm:px-3">
+      <div className="flex items-center gap-1.5 truncate text-xs font-medium text-muted">
         {accent === 'cleared' && <span className="h-2 w-2 rounded-full bg-cleared" />}
         {accent === 'ending' && <span className="h-2 w-2 rounded-full border border-dashed border-muted" />}
         {label}
       </div>
-      <div className={cx('num mt-0.5 text-base font-semibold sm:text-lg', cents < 0 && 'text-neg')}>{formatCents(cents, currency)}</div>
+      <div className={cx('num mt-0.5 truncate font-display text-sm font-semibold leading-tight sm:text-2xl', cents < 0 && 'text-neg')}>{formatCents(cents, currency)}</div>
       <div className="truncate text-[11px] text-muted">{hint}</div>
     </Card>
   );
@@ -409,7 +413,7 @@ function RowWithDivider({ showDivider, newestFirst, currentCents, currency, ...r
     <>
       {showDivider && (
         <div className="flex items-center justify-between bg-accent/8 px-3 py-1.5 text-xs font-semibold text-accent">
-          <span>{newestFirst ? '▲ Upcoming · ▼ Today and earlier' : '▲ Today and earlier · ▼ Upcoming'}</span>
+          <span>{newestFirst ? '↑ Coming up   ↓ Today and before' : '↑ Today and before   ↓ Coming up'}</span>
           <span className="num">Current {formatCents(currentCents, currency)}</span>
         </div>
       )}
@@ -435,7 +439,7 @@ const RegisterRow = memo(function RegisterRow({ row: r, currency, dateFormat, ch
         if (e.key === 'Enter') open();
       }}
       className={cx(
-        'grid cursor-pointer grid-cols-[28px_1fr_auto] items-center gap-x-3 px-3 py-2 text-sm hover:bg-surface-2 focus:bg-surface-2 focus:outline-none md:grid-cols-[28px_92px_minmax(0,1fr)_110px_112px_112px_124px]',
+        'grid cursor-pointer grid-cols-[28px_1fr_auto] items-center gap-x-3 px-3 py-2.5 text-sm hover:bg-surface-2 focus:bg-surface-2 focus:outline-none md:grid-cols-[28px_92px_minmax(0,1fr)_110px_112px_112px_124px]',
         r.isVirtual && 'bg-[repeating-linear-gradient(135deg,transparent_0_8px,var(--c-surface-2)_8px_9px)] text-muted',
         checked && 'bg-accent/8'
       )}
@@ -444,7 +448,15 @@ const RegisterRow = memo(function RegisterRow({ row: r, currency, dateFormat, ch
         {!r.isVirtual && <Checkbox checked={checked} onChange={() => onToggle(r.id)} label={`Select ${r.payee}`} />}
       </div>
       <div className={cx('num hidden md:block', r.isFuture && 'text-muted')}>{formatDate(r.date, dateFormat)}</div>
-      <div className="min-w-0">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <CategoryAvatar
+          category={r.splits?.length ? r.splits[0].category : r.category}
+          payee={r.payee}
+          amountCents={r.amountCents}
+          isTransfer={Boolean(r.linkedTransferId)}
+          className={r.isVirtual ? 'opacity-70' : ''}
+        />
+        <div className="min-w-0">
         <div className="flex items-center gap-1.5">
           <span className="num shrink-0 text-xs text-muted md:hidden">{formatDate(r.date, dateFormat).slice(0, dateFormat === 'YYYY-MM-DD' ? 10 : 5)}</span>
           <span className={cx('truncate font-medium', r.isVirtual && 'italic')}>{r.payee || <span className="text-muted">Untitled</span>}</span>
@@ -456,6 +468,7 @@ const RegisterRow = memo(function RegisterRow({ row: r, currency, dateFormat, ch
         {subtitle && <div className="truncate text-xs text-muted">{subtitle}</div>}
         <div className="mt-0.5 md:hidden">
           <StatusChip status={r.status} projected={r.isVirtual} compact onClick={() => setStatus([r.id], nextStatus(r.status))} />
+        </div>
         </div>
       </div>
       <div className="hidden md:block">

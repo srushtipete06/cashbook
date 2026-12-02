@@ -26,24 +26,24 @@ export default function Schedules() {
     <div className="space-y-4 pb-20">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">Scheduled transactions</h1>
-          <p className="text-sm text-muted">Due occurrences post automatically when the app is open. Upcoming ones appear in each register and the Ending balance.</p>
+          <h1 className="font-display text-2xl font-semibold">Repeating money</h1>
+          <p className="text-sm text-muted">Rent, salary, SIPs and subscriptions. They’re added for you on the day, and upcoming ones count toward “after bills”.</p>
         </div>
         <Button variant="primary" onClick={() => openModal('schedule', {})} disabled={!accounts.length}>
-          <Plus size={15} /> New schedule
+          <Plus size={15} /> Add repeating
         </Button>
       </div>
 
       <Card className="overflow-hidden">
         {rows.length === 0 ? (
-          <EmptyState icon={Repeat} title="No schedules yet">
+          <EmptyState icon={Repeat} title="Nothing repeating yet">
             {accounts.length
               ? 'Add rent, salary, subscriptions and other repeating transactions.'
               : 'Create an account first, then add repeating transactions.'}
           </EmptyState>
         ) : (
           <div className="divide-y divide-line">
-            <div className="hidden grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_100px_120px_130px_72px] gap-3 bg-surface-2 px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted md:grid">
+            <div className="hidden grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_100px_120px_130px_72px] gap-3 bg-surface-2 px-3 py-2 text-xs font-medium text-muted md:grid">
               <span>Schedule</span>
               <span>Account</span>
               <span>Repeats</span>

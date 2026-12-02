@@ -35,7 +35,7 @@ To change the app icon, right-click `android/app/src/main/res` in Android Studio
 
 ## Stack
 
-React 19 · Vite 6 (SWC) · Tailwind CSS v4 (`@tailwindcss/vite`) · lucide-react · Recharts. Storage is a small IndexedDB wrapper (`src/lib/db.js`), so there is no Dexie dependency.
+React 19 · Vite 6 (SWC) · Tailwind CSS v4 · Baloo 2 font (bundled, works offline) (`@tailwindcss/vite`) · lucide-react · Recharts. Storage is a small IndexedDB wrapper (`src/lib/db.js`), so there is no Dexie dependency.
 
 ## How the money works
 

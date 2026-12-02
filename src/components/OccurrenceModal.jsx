@@ -99,8 +99,8 @@ export default function OccurrenceModal({ scheduleId, date }) {
             value={kind}
             onChange={setKind}
             options={[
-              { value: 'withdrawal', label: 'Withdrawal' },
-              { value: 'deposit', label: 'Deposit' },
+              { value: 'withdrawal', label: '💸 Spent' },
+              { value: 'deposit', label: '💰 Received' },
             ]}
           />
           <Field label="Amount" className="flex-1">

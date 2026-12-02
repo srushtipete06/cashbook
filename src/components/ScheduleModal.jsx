@@ -92,7 +92,7 @@ export default function ScheduleModal({ schedule: initial, accountId, scheduleId
 
   return (
     <Modal
-      title={isEdit ? 'Edit entire series' : 'New scheduled transaction'}
+      title={isEdit ? 'Edit every time it repeats' : 'Add something that repeats'}
       onClose={closeModal}
       footer={
         <>
@@ -135,8 +135,8 @@ export default function ScheduleModal({ schedule: initial, accountId, scheduleId
             value={kind}
             onChange={setKind}
             options={[
-              { value: 'withdrawal', label: 'Withdrawal' },
-              { value: 'deposit', label: 'Deposit' },
+              { value: 'withdrawal', label: '💸 Spent' },
+              { value: 'deposit', label: '💰 Received' },
             ]}
           />
           <Field label={`Amount (${account?.currencyCode || ''})`} error={errors.amount} className="flex-1">

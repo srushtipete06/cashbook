@@ -33,7 +33,7 @@ export default function TransferModal({ fromAccountId, toAccountId }) {
       if (!toCents || toCents <= 0) return setError(`Enter the amount received in ${to.currencyCode}.`);
     }
     createTransfer({ fromAccountId: from.id, toAccountId: to.id, date, amountCents: cents, toAmountCents: toCents, notes, status });
-    pushToast(`Transferred between ${from.name} and ${to.name}.`, 'success');
+    pushToast(`Moved from ${from.name} to ${to.name} 🔁`, 'success');
     closeModal();
   };
 
@@ -47,7 +47,7 @@ export default function TransferModal({ fromAccountId, toAccountId }) {
 
   return (
     <Modal
-      title="Transfer between accounts"
+      title="Move money between accounts"
       onClose={closeModal}
       footer={
         <div className="ml-auto flex gap-2">
@@ -55,7 +55,7 @@ export default function TransferModal({ fromAccountId, toAccountId }) {
             Cancel
           </Button>
           <Button variant="primary" onClick={submit}>
-            Transfer
+            Move money
           </Button>
         </div>
       }

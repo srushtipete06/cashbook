@@ -1,6 +1,7 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { CircleCheck, Circle, CircleCheckBig, Info, Repeat, TriangleAlert, X } from 'lucide-react';
 import { formatCents } from '../lib/money.js';
+import { categoryLook } from '../lib/categories.js';
 import { dismissToast, useToasts } from '../lib/store.js';
 
 export function cx(...parts) {
@@ -22,7 +23,7 @@ export function Button({ variant = 'secondary', size = 'md', className, children
     <button
       type="button"
       className={cx(
-        'inline-flex items-center justify-center gap-1.5 rounded-md font-medium transition-colors disabled:opacity-50 disabled:pointer-events-none select-none',
+        'inline-flex items-center justify-center gap-1.5 rounded-[10px] font-medium transition-colors disabled:opacity-50 disabled:pointer-events-none select-none',
         size === 'sm' ? 'h-7 px-2 text-xs' : size === 'icon' ? 'h-8 w-8 text-sm' : 'h-9 px-3 text-sm',
         BTN[variant],
         className
@@ -59,7 +60,7 @@ export function Field({ label, hint, error, children, className }) {
 }
 
 const inputCls =
-  'w-full h-9 rounded-md border border-line bg-surface px-2.5 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25';
+  'w-full h-9 rounded-[10px] border border-line bg-surface px-2.5 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25';
 
 // Let a caller's width class (w-40, w-48 …) replace the default full width.
 function withWidth(base, className) {
@@ -331,7 +332,7 @@ export function ConfirmHost() {
 export function Toasts() {
   const list = useToasts();
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-20 z-[60] flex flex-col items-center gap-2 px-4 sm:bottom-6 sm:items-end">
+    <div className="pointer-events-none fixed inset-x-0 top-[calc(0.75rem+env(safe-area-inset-top))] z-[60] flex flex-col items-center gap-2 px-4 sm:top-auto sm:bottom-6 sm:items-end">
       {list.map((t) => {
         const Icon = t.kind === 'error' ? TriangleAlert : t.kind === 'success' ? CircleCheck : Info;
         return (
@@ -359,7 +360,7 @@ export function Toasts() {
 
 export function Card({ className, children, ...props }) {
   return (
-    <div className={cx('rounded-lg border border-line bg-surface', className)} {...props}>
+    <div className={cx('rounded-2xl border border-line bg-surface', className)} {...props}>
       {children}
     </div>
   );
@@ -368,7 +369,7 @@ export function Card({ className, children, ...props }) {
 export function SectionTitle({ children, right }) {
   return (
     <div className="mb-2 flex items-center justify-between gap-2">
-      <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">{children}</h2>
+      <h2 className="font-display text-lg font-semibold leading-tight text-fg">{children}</h2>
       {right}
     </div>
   );
@@ -386,5 +387,20 @@ export function EmptyState({ icon: Icon, title, children, action }) {
       {children && <p className="mt-1 max-w-sm text-sm text-muted">{children}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>
+  );
+}
+
+/** Round emoji badge for a transaction's category, tinted with a rupee-note colour. */
+export function CategoryAvatar({ category, payee, amountCents, isTransfer, size = 'md', className }) {
+  const { emoji, color } = categoryLook(category, { payee, amountCents, isTransfer });
+  const dim = size === 'lg' ? 'h-11 w-11 text-xl' : size === 'sm' ? 'h-7 w-7 text-sm' : 'h-9 w-9 text-base';
+  return (
+    <span
+      aria-hidden="true"
+      className={cx('inline-flex shrink-0 items-center justify-center rounded-full', dim, className)}
+      style={{ background: `color-mix(in srgb, var(--${color}) 24%, transparent)` }}
+    >
+      {emoji}
+    </span>
   );
 }

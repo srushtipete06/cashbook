@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "@fontsource-variable/baloo-2";
 
 @theme inline {
   --color-bg: var(--c-bg);
@@ -15,6 +16,14 @@
   --color-cleared: var(--c-cleared);
   --color-reconciled: var(--c-reconciled);
   --color-warn: var(--c-warn);
+  --color-note-100: var(--note-100);
+  --color-note-200: var(--note-200);
+  --color-note-50: var(--note-50);
+  --color-note-500: var(--note-500);
+  --color-note-2000: var(--note-2000);
+  --color-note-10: var(--note-10);
+  --color-note-20: var(--note-20);
+  --font-display: "Baloo 2 Variable", "Baloo 2", ui-rounded, system-ui, sans-serif;
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
 }
@@ -22,38 +31,59 @@
 :root,
 [data-theme='light'] {
   color-scheme: light;
-  --c-bg: #f4f5f7;
+  --c-bg: #f5f3fb;
   --c-surface: #ffffff;
-  --c-surface-2: #f8f9fb;
-  --c-line: #e3e6eb;
-  --c-line-strong: #c9ced6;
-  --c-fg: #0f172a;
-  --c-muted: #627084;
-  --c-accent: #0b63ce;
+  --c-surface-2: #f0edf9;
+  --c-line: #e3def2;
+  --c-line-strong: #c8bfe4;
+  --c-fg: #1e1a33;
+  --c-muted: #6b6585;
+  --c-accent: #5b45c9;
   --c-accent-fg: #ffffff;
-  --c-pos: #0a7a4b;
-  --c-neg: #c2362b;
-  --c-cleared: #1d6fe0;
-  --c-reconciled: #12864f;
-  --c-warn: #b45309;
+  --c-pos: #138a5b;
+  --c-neg: #d2335c;
+  --c-cleared: #2f7de1;
+  --c-reconciled: #138a5b;
+  --c-warn: #b7791f;
+  /* Colours borrowed from Indian rupee notes */
+  --note-100: #8d7be0;
+  --note-200: #f2b824;
+  --note-50: #2bb3d9;
+  --note-500: #8a97a6;
+  --note-2000: #d94f93;
+  --note-10: #a5673f;
+  --note-20: #8fbf3c;
+  --hero-from: #5b45c9;
+  --hero-to: #7e66e3;
+  --hero-ink: #ffffff;
 }
 
 [data-theme='dark'] {
   color-scheme: dark;
-  --c-bg: #0b0e13;
-  --c-surface: #12161d;
-  --c-surface-2: #171c24;
-  --c-line: #232a35;
-  --c-line-strong: #344052;
-  --c-fg: #e6ebf2;
-  --c-muted: #8b97a8;
-  --c-accent: #4c9dff;
-  --c-accent-fg: #06101f;
-  --c-pos: #3fcf8e;
-  --c-neg: #ff6b5e;
-  --c-cleared: #5aa2ff;
-  --c-reconciled: #3fcf8e;
-  --c-warn: #f5a524;
+  --c-bg: #13101f;
+  --c-surface: #1c1830;
+  --c-surface-2: #241f3b;
+  --c-line: #2f2949;
+  --c-line-strong: #463d6b;
+  --c-fg: #eeeaf8;
+  --c-muted: #a29bbf;
+  --c-accent: #a994ff;
+  --c-accent-fg: #13101f;
+  --c-pos: #4fd1a0;
+  --c-neg: #ff6f91;
+  --c-cleared: #6fa8ff;
+  --c-reconciled: #4fd1a0;
+  --c-warn: #f5b544;
+  --note-100: #a594ff;
+  --note-200: #f5c84c;
+  --note-50: #4cc7ea;
+  --note-500: #a3afbd;
+  --note-2000: #f06aa8;
+  --note-10: #c98a5f;
+  --note-20: #a7d65a;
+  --hero-from: #3d2d99;
+  --hero-to: #5b45c9;
+  --hero-ink: #ffffff;
 }
 
 [data-theme='high-contrast'] {
@@ -72,6 +102,16 @@
   --c-cleared: #66ccff;
   --c-reconciled: #4dff88;
   --c-warn: #ffb000;
+  --note-100: #c9bfff;
+  --note-200: #ffe600;
+  --note-50: #66ccff;
+  --note-500: #ffffff;
+  --note-2000: #ff8fc8;
+  --note-10: #ffb27a;
+  --note-20: #b8ff5c;
+  --hero-from: #000000;
+  --hero-to: #000000;
+  --hero-ink: #ffffff;
 }
 
 html,
@@ -135,6 +175,63 @@ input[type='date']::-webkit-calendar-picker-indicator {
 
 @media (prefers-reduced-motion: reduce) {
   .animate-sheet {
+    animation: none;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+/* The home card is styled like a banknote: fine engraved rings in one corner, a big ₹ watermark. */
+.note-card {
+  position: relative;
+  overflow: hidden;
+  color: var(--hero-ink);
+  background:
+    repeating-radial-gradient(circle at 92% 18%, rgb(255 255 255 / 0.09) 0 1px, transparent 1px 9px),
+    linear-gradient(135deg, var(--hero-from), var(--hero-to));
+}
+
+.note-card::before {
+  content: '';
+  position: absolute;
+  inset: 8px;
+  border: 1px dashed rgb(255 255 255 / 0.28);
+  border-radius: 18px;
+  pointer-events: none;
+}
+
+[data-theme='high-contrast'] .note-card {
+  border: 2px solid #fff;
+  background: #000;
+}
+
+.note-watermark {
+  position: absolute;
+  right: -0.06em;
+  bottom: -0.32em;
+  font-family: var(--font-display);
+  font-size: 11rem;
+  line-height: 1;
+  font-weight: 700;
+  color: rgb(255 255 255 / 0.1);
+  pointer-events: none;
+  user-select: none;
+}
+
+@keyframes pop {
+  0% { transform: scale(0.92); }
+  60% { transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+
+.animate-pop {
+  animation: pop 220ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pop {
     animation: none;
   }
 }

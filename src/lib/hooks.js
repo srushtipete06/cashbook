@@ -15,14 +15,28 @@ export function useLedger() {
     }
     return out;
   }, [s.accounts, txIndex, s.schedules, s.today, s.settings.projectionWindowDays]);
-  const categories = useMemo(() => {
+  // Categories, plus how often each is used for spending vs receiving (for the quick-pick chips).
+  const { categories, spentRank, receivedRank } = useMemo(() => {
     const set = new Set();
+    const spent = new Map();
+    const received = new Map();
+    const bump = (map, c) => map.set(c, (map.get(c) || 0) + 1);
     for (const t of s.transactions) {
-      if (t.category && t.category !== 'Split') set.add(t.category);
-      for (const sp of t.splits || []) if (sp.category) set.add(sp.category);
+      if (t.linkedTransferId) continue;
+      const cats = t.splits?.length ? t.splits.map((sp) => sp.category) : [t.category];
+      for (const c of cats) {
+        if (!c || c === 'Split') continue;
+        set.add(c);
+        bump(t.amountCents < 0 ? spent : received, c);
+      }
     }
     for (const sc of s.schedules) if (sc.category) set.add(sc.category);
-    return [...set].sort((a, b) => a.localeCompare(b));
+    const rank = (map) => [...map.entries()].sort((a, b) => b[1] - a[1]).map(([c]) => c);
+    return {
+      categories: [...set].sort((a, b) => a.localeCompare(b)),
+      spentRank: rank(spent),
+      receivedRank: rank(received),
+    };
   }, [s.transactions, s.schedules]);
   const payees = useMemo(() => {
     const last = new Map();
@@ -30,7 +44,7 @@ export function useLedger() {
     for (const t of sorted) if (t.payee && !t.linkedTransferId) last.set(t.payee, t);
     return last;
   }, [s.transactions]);
-  return { ...s, txIndex, currencyByCode: currencies, balances, categories, payees };
+  return { ...s, txIndex, currencyByCode: currencies, balances, categories, spentRank, receivedRank, payees };
 }
 
 /* ----------------------------------------------------------------- routing */

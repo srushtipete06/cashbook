@@ -10,7 +10,7 @@ import { useLedger } from '../lib/hooks.js';
 function Section({ title, description, children }) {
   return (
     <Card className="p-4">
-      <h2 className="text-sm font-semibold">{title}</h2>
+      <h2 className="font-display text-lg font-semibold leading-tight">{title}</h2>
       {description && <p className="mt-0.5 text-xs text-muted">{description}</p>}
       <div className="mt-3 space-y-3">{children}</div>
     </Card>
@@ -82,7 +82,7 @@ export default function Settings() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-4 pb-20">
-      <h1 className="text-xl font-semibold">Settings</h1>
+      <h1 className="font-display text-2xl font-semibold">Settings</h1>
 
       {!storageOk && (
         <div className="flex items-start gap-2 rounded-lg border border-neg bg-neg/8 p-3 text-sm">

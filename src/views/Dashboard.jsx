@@ -1,50 +1,122 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeftRight, Banknote, CreditCard, Database, HandCoins, Landmark, PiggyBank, Plus, Repeat, TrendingUp, Wallet } from 'lucide-react';
-import { Button, Card, EmptyState, Kbd, SectionTitle, Select, Toggle, cx } from '../components/ui.jsx';
+import { CalendarClock, Database, Plus, Repeat } from 'lucide-react';
+import { Button, Card, CategoryAvatar, EmptyState, SectionTitle, Select, Toggle, cx } from '../components/ui.jsx';
 import ProjectionChart from '../components/ProjectionChart.jsx';
 import { formatCents } from '../lib/money.js';
 import { addDays, formatDate, shortDate } from '../lib/dates.js';
-import { ACCOUNT_TYPES, projectedForAccount } from '../lib/ledger.js';
+import { ACCOUNT_TYPES, projectedForAccount, projectionSeries } from '../lib/ledger.js';
+import { categoryLook } from '../lib/categories.js';
 import { saveSettings } from '../lib/store.js';
 import { navigate, openModal, useLedger } from '../lib/hooks.js';
 import { loadDemo } from '../lib/dataActions.js';
 
-export const TYPE_ICONS = {
-  Checking: Landmark,
-  Savings: PiggyBank,
-  Cash: Banknote,
-  'Credit Card': CreditCard,
-  Liability: HandCoins,
-  Investment: TrendingUp,
+/** Emoji + rupee-note colour for each kind of account. */
+export const TYPE_LOOK = {
+  Checking: { emoji: '🏦', color: 'note-50' },
+  Savings: { emoji: '🐷', color: 'note-20' },
+  Cash: { emoji: '💵', color: 'note-200' },
+  'Credit Card': { emoji: '💳', color: 'note-2000' },
+  Liability: { emoji: '🧾', color: 'note-500' },
+  Investment: { emoji: '📈', color: 'note-100' },
 };
 
+const LIQUID = new Set(['Checking', 'Savings', 'Cash']);
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+export function TypeBadge({ type, size = 'md' }) {
+  const look = TYPE_LOOK[type] || { emoji: '👛', color: 'note-100' };
+  return (
+    <span
+      aria-hidden="true"
+      className={cx('inline-flex shrink-0 items-center justify-center rounded-xl', size === 'sm' ? 'h-7 w-7 text-sm' : 'h-10 w-10 text-lg')}
+      style={{ background: `color-mix(in srgb, var(--${look.color}) 26%, transparent)` }}
+    >
+      {look.emoji}
+    </span>
+  );
+}
+
+function greeting() {
+  const h = new Date().getHours();
+  if (h < 5) return 'Up late?';
+  if (h < 12) return 'Good morning';
+  if (h < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
 export default function Dashboard() {
-  const { accounts, balances, currencyByCode, settings, txIndex, schedules, today } = useLedger();
+  const { accounts, balances, currencyByCode, settings, txIndex, schedules, today, transactions } = useLedger();
   const [typeFilter, setTypeFilter] = useState('All');
+  const [chartCurrency, setChartCurrency] = useState('');
+
+  // The home card uses the default currency (rupees) when there are accounts in it.
+  const heroCode = accounts.some((a) => a.currencyCode === settings.defaultCurrencyCode)
+    ? settings.defaultCurrencyCode
+    : accounts[0]?.currencyCode;
+  const heroCur = currencyByCode[heroCode];
+
+  const hero = useMemo(() => {
+    const inCur = accounts.filter((a) => a.currencyCode === heroCode);
+    const liquid = inCur.filter((a) => LIQUID.has(a.type));
+    const base = liquid.length ? liquid : inCur;
+    const sum = (list, key) => list.reduce((t, a) => t + (balances[a.id]?.[key] || 0), 0);
+    const owe = inCur.filter((a) => a.type === 'Credit Card' || a.type === 'Liability');
+    const invested = inCur.filter((a) => a.type === 'Investment');
+
+    // Earliest day any spending account goes below zero within the projection window.
+    let dip = null;
+    for (const a of liquid) {
+      const series = projectionSeries([a], txIndex, schedules, today, settings.projectionWindowDays);
+      const p = series.find((pt) => pt.balanceCents < 0);
+      if (p && (!dip || p.date < dip.date)) dip = { ...p, account: a, lowest: Math.min(...series.map((x) => x.balanceCents)) };
+    }
+    return {
+      inHand: sum(base, 'current'),
+      cleared: sum(base, 'cleared'),
+      ending: sum(base, 'ending'),
+      owe: -sum(owe, 'current'),
+      hasOwe: owe.length > 0,
+      invested: sum(invested, 'current'),
+      hasInvested: invested.length > 0,
+      dip,
+    };
+  }, [accounts, heroCode, balances, txIndex, schedules, today, settings.projectionWindowDays]);
+
+  // Spending this month vs the same days last month, by category.
+  const spending = useMemo(() => {
+    const ids = new Set(accounts.filter((a) => a.currencyCode === heroCode).map((a) => a.id));
+    const month = today.slice(0, 7);
+    const lastMonthDate = addDays(month + '-01', -1);
+    const lastMonth = lastMonthDate.slice(0, 7);
+    const dayCut = today.slice(8);
+    const byCat = new Map();
+    let total = 0;
+    let lastTotal = 0;
+    for (const t of transactions) {
+      if (!ids.has(t.accountId) || t.linkedTransferId || t.amountCents >= 0) continue;
+      if (t.date.startsWith(month) && t.date <= today) {
+        const parts = t.splits?.length ? t.splits : [{ category: t.category, amountCents: t.amountCents }];
+        for (const p of parts) {
+          if (p.amountCents >= 0) continue;
+          const c = p.category || 'Other';
+          byCat.set(c, (byCat.get(c) || 0) - p.amountCents);
+          total -= p.amountCents;
+        }
+      } else if (t.date.startsWith(lastMonth) && t.date.slice(8) <= dayCut) {
+        lastTotal -= t.amountCents;
+      }
+    }
+    const rows = [...byCat.entries()].sort((a, b) => b[1] - a[1]);
+    return { rows: rows.slice(0, 6), more: rows.length - 6, total, lastTotal, monthName: MONTHS[Number(month.slice(5)) - 1] };
+  }, [transactions, accounts, heroCode, today]);
+
   const presentTypes = ACCOUNT_TYPES.filter((t) => accounts.some((a) => a.type === t));
   const filtered = typeFilter === 'All' ? accounts : accounts.filter((a) => a.type === typeFilter);
-
-  const totals = useMemo(() => {
-    const map = new Map();
-    for (const a of filtered) {
-      const b = balances[a.id];
-      if (!b) continue;
-      const t = map.get(a.currencyCode) || { current: 0, cleared: 0, ending: 0, count: 0 };
-      t.current += b.current;
-      t.cleared += b.cleared;
-      t.ending += b.ending;
-      t.count += 1;
-      map.set(a.currencyCode, t);
-    }
-    return [...map.entries()];
-  }, [filtered, balances]);
-
-  const currencyCodes = totals.map(([c]) => c);
-  const [chartCurrency, setChartCurrency] = useState('');
-  const activeChartCurrency = currencyCodes.includes(chartCurrency) ? chartCurrency : currencyCodes[0];
+  const currencyCodes = [...new Set(accounts.map((a) => a.currencyCode))];
+  const activeChartCurrency = currencyCodes.includes(chartCurrency) ? chartCurrency : heroCode;
   const chartAccounts = useMemo(
-    () => filtered.filter((a) => a.currencyCode === activeChartCurrency),
-    [filtered, activeChartCurrency]
+    () => accounts.filter((a) => a.currencyCode === activeChartCurrency && LIQUID.has(a.type)),
+    [accounts, activeChartCurrency]
   );
 
   const upcoming = useMemo(() => {
@@ -56,161 +128,238 @@ export default function Dashboard() {
       }
       for (const p of projectedForAccount(schedules, a.id, today, 14)) items.push({ ...p, account: a, kind: 'scheduled' });
     }
-    return items.sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0)).slice(0, 12);
+    return items.sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0)).slice(0, 8);
   }, [accounts, txIndex, schedules, today]);
+
+  const otherCurrencies = useMemo(() => {
+    const map = new Map();
+    for (const a of accounts) {
+      if (a.currencyCode === heroCode) continue;
+      map.set(a.currencyCode, (map.get(a.currencyCode) || 0) + (balances[a.id]?.current || 0));
+    }
+    return [...map.entries()];
+  }, [accounts, balances, heroCode]);
 
   if (!accounts.length) {
     return (
-      <Card>
-        <EmptyState
-          icon={Wallet}
-          title="Welcome to Cashbook"
-          action={
-            <div className="flex flex-wrap justify-center gap-2">
-              <Button variant="primary" onClick={() => openModal('account')}>
-                <Plus size={15} /> Create your first account
-              </Button>
-              <Button onClick={loadDemo}>
-                <Database size={15} /> Load demo data
-              </Button>
-            </div>
-          }
-        >
-          A private checkbook register that lives only in this browser. No sign-up, no servers, works offline.
-        </EmptyState>
-      </Card>
+      <div className="mx-auto max-w-lg pt-6">
+        <div className="note-card rounded-3xl p-7">
+          <span className="note-watermark">₹</span>
+          <p className="relative font-display text-3xl font-semibold leading-tight">Know where every rupee goes.</p>
+          <p className="relative mt-2 max-w-xs text-sm text-white/85">
+            Add your bank account, cash or card, then note what you spend and receive. Everything stays on this phone.
+          </p>
+          <div className="relative mt-6 flex flex-wrap gap-2">
+            <button onClick={() => openModal('account')} className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-white px-4 text-sm font-semibold text-[#3d2d99]">
+              <Plus size={16} /> Add your first account
+            </button>
+            <button onClick={loadDemo} className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/50 px-4 text-sm font-semibold text-white hover:bg-white/10">
+              <Database size={15} /> Try with sample data
+            </button>
+          </div>
+        </div>
+      </div>
     );
   }
 
-  const showEnding = settings.showProjectedBalancesOnDashboard;
+  const quick = [
+    { emoji: '💸', label: 'Spent', hint: 'Add an expense', color: 'note-2000', onClick: () => openModal('transaction', { initialKind: 'withdrawal' }) },
+    { emoji: '💰', label: 'Received', hint: 'Add money in', color: 'note-20', onClick: () => openModal('transaction', { initialKind: 'deposit' }) },
+    { emoji: '🔁', label: 'Move money', hint: 'Between accounts', color: 'note-50', onClick: () => openModal('transfer', {}) },
+    { emoji: '📅', label: 'Repeat', hint: 'Rent, salary, SIP', color: 'note-200', onClick: () => openModal('schedule', {}) },
+  ];
+
+  const diff = spending.total - spending.lastTotal;
+  const maxCat = spending.rows[0]?.[1] || 1;
 
   return (
-    <div className="space-y-6 pb-20">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold">Accounts</h1>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="primary" onClick={() => openModal('transaction', {})}>
-            <Plus size={15} /> Transaction <Kbd>N</Kbd>
-          </Button>
-          <Button onClick={() => openModal('transfer', {})}>
-            <ArrowLeftRight size={15} /> Transfer
-          </Button>
-          <Button onClick={() => openModal('account')}>
-            <Plus size={15} /> Account
-          </Button>
-        </div>
-      </div>
+    <div className="space-y-6 pb-24">
+      <p className="font-display text-2xl font-semibold leading-tight">{greeting()} 👋</p>
 
-      {/* Totals by currency */}
-      <section>
-        <SectionTitle>Totals{typeFilter !== 'All' ? ` · ${typeFilter}` : ''}</SectionTitle>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {totals.map(([code, t]) => {
-            const cur = currencyByCode[code];
-            return (
-              <Card key={code} className="p-4">
-                <div className="flex items-baseline justify-between">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-muted">
-                    {code} · {t.count} account{t.count === 1 ? '' : 's'}
-                  </span>
-                </div>
-                <div className={cx('num mt-1 text-2xl font-semibold', t.current < 0 && 'text-neg')}>{formatCents(t.current, cur)}</div>
-                <div className="mt-2 grid grid-cols-2 gap-2 border-t border-line pt-2 text-xs">
-                  <div>
-                    <div className="flex items-center gap-1 text-muted">
-                      <span className="h-1.5 w-1.5 rounded-full bg-cleared" /> Cleared
-                    </div>
-                    <div className={cx('num font-medium', t.cleared < 0 && 'text-neg')}>{formatCents(t.cleared, cur)}</div>
-                  </div>
-                  <div>
-                    <div className="text-muted">Ending ({settings.projectionWindowDays}d)</div>
-                    <div className={cx('num font-medium', t.ending < 0 && 'text-neg')}>{formatCents(t.ending, cur)}</div>
-                  </div>
-                </div>
-              </Card>
-            );
-          })}
+      {/* The banknote: how much money you have, and whether upcoming bills are covered. */}
+      <section className="note-card rounded-3xl p-5 sm:p-7" aria-label="Your money">
+        <span className="note-watermark">₹</span>
+        <div className="relative">
+          <p className="text-sm text-white/85">In hand now</p>
+          <p className="num font-display text-[2.6rem] font-bold leading-none sm:text-6xl">{formatCents(hero.inHand, heroCur)}</p>
+          <div className="mt-4 flex flex-wrap gap-2 text-sm">
+            <span className="rounded-full bg-white/15 px-3 py-1">
+              Bank confirmed <strong className="num">{formatCents(hero.cleared, heroCur)}</strong>
+            </span>
+            <span className="rounded-full bg-white/15 px-3 py-1">
+              After bills in next {settings.projectionWindowDays} days <strong className="num">{formatCents(hero.ending, heroCur)}</strong>
+            </span>
+          </div>
+          <p className="mt-4 max-w-xl text-sm">
+            {hero.dip ? (
+              <>
+                ⚠️ Heads up: <strong>{hero.dip.account.name}</strong> drops below ₹0 on{' '}
+                <strong>{formatDate(hero.dip.date, settings.dateFormat)}</strong> (lowest {formatCents(hero.dip.lowest, heroCur)}). Move some money in
+                before then.
+              </>
+            ) : (
+              <>✅ Your upcoming bills are covered for the next {settings.projectionWindowDays} days.</>
+            )}
+          </p>
+          {(hero.hasOwe || hero.hasInvested || otherCurrencies.length > 0) && (
+            <div className="mt-4 flex flex-wrap gap-x-6 gap-y-1 border-t border-white/20 pt-3 text-sm text-white/90">
+              {hero.hasOwe && (
+                <span>
+                  You owe <strong className="num">{formatCents(hero.owe, heroCur)}</strong>
+                </span>
+              )}
+              {hero.hasInvested && (
+                <span>
+                  Invested <strong className="num">{formatCents(hero.invested, heroCur)}</strong>
+                </span>
+              )}
+              {otherCurrencies.map(([code, cents]) => (
+                <span key={code}>
+                  {code} accounts <strong className="num">{formatCents(cents, currencyByCode[code])}</strong>
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
-      {/* Filter pills + toggle */}
-      <section>
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Account type filter">
-            {['All', ...presentTypes].map((t) => (
-              <button
-                key={t}
-                role="tab"
-                aria-selected={typeFilter === t}
-                onClick={() => setTypeFilter(t)}
-                className={cx(
-                  'h-7 rounded-full border px-3 text-xs font-medium transition-colors',
-                  typeFilter === t ? 'border-accent bg-accent text-accent-fg' : 'border-line bg-surface text-muted hover:text-fg'
-                )}
-              >
-                {t}
-                <span className="ml-1 opacity-70">{t === 'All' ? accounts.length : accounts.filter((a) => a.type === t).length}</span>
-              </button>
-            ))}
+      {/* Quick actions */}
+      <section className="grid grid-cols-4 gap-2 sm:gap-3" aria-label="Quick add">
+        {quick.map((q) => (
+          <button
+            key={q.label}
+            onClick={q.onClick}
+            className="group flex flex-col items-center gap-1.5 rounded-2xl border border-line bg-surface px-1 py-3 text-center transition-transform active:scale-95 sm:flex-row sm:gap-3 sm:px-4 sm:text-left"
+          >
+            <span
+              className="flex h-11 w-11 items-center justify-center rounded-full text-xl transition-transform group-hover:-rotate-6"
+              style={{ background: `color-mix(in srgb, var(--${q.color}) 28%, transparent)` }}
+            >
+              {q.emoji}
+            </span>
+            <span>
+              <span className="block text-xs font-semibold sm:text-sm">{q.label}</span>
+              <span className="hidden text-xs text-muted sm:block">{q.hint}</span>
+            </span>
+          </button>
+        ))}
+      </section>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        {/* Accounts */}
+        <section className="min-w-0">
+          <SectionTitle
+            right={
+              <Button size="sm" variant="ghost" onClick={() => openModal('account')}>
+                <Plus size={13} /> Account
+              </Button>
+            }
+          >
+            Your accounts
+          </SectionTitle>
+          {presentTypes.length > 1 && (
+            <div className="mb-3 flex flex-wrap gap-1.5" role="tablist" aria-label="Filter by account type">
+              {['All', ...presentTypes].map((t) => (
+                <button
+                  key={t}
+                  role="tab"
+                  aria-selected={typeFilter === t}
+                  onClick={() => setTypeFilter(t)}
+                  className={cx(
+                    'h-8 rounded-full border px-3 text-xs font-medium transition-colors',
+                    typeFilter === t ? 'border-accent bg-accent text-accent-fg' : 'border-line bg-surface text-muted hover:text-fg'
+                  )}
+                >
+                  {t === 'All' ? 'All' : `${TYPE_LOOK[t]?.emoji || ''} ${t}`}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="space-y-2">
+            {filtered.map((a) => {
+              const b = balances[a.id];
+              const cur = currencyByCode[a.currencyCode];
+              const showEnding = settings.showProjectedBalancesOnDashboard && a.showProjectedInList && b.ending !== b.current;
+              return (
+                <button
+                  key={a.id}
+                  onClick={() => navigate(`/account/${a.id}`)}
+                  className="flex w-full items-center gap-3 rounded-2xl border border-line bg-surface p-3 text-left transition-colors hover:border-line-strong"
+                >
+                  <TypeBadge type={a.type} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold">{a.name}</span>
+                    <span className="block text-xs text-muted">
+                      {a.type}
+                      {b.current !== b.cleared && <> · bank shows {formatCents(b.cleared, cur)}</>}
+                    </span>
+                  </span>
+                  <span className="text-right">
+                    <span className={cx('num block font-display text-lg font-semibold leading-tight', b.current < 0 && 'text-neg')}>
+                      {formatCents(b.current, cur)}
+                    </span>
+                    {showEnding && (
+                      <span className={cx('num block text-xs', b.ending < 0 ? 'text-neg' : 'text-muted')}>
+                        {formatCents(b.ending, cur)} after bills
+                      </span>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
           </div>
-          <div className="w-full sm:w-80">
+          <div className="mt-3">
             <Toggle
-              checked={showEnding}
+              checked={settings.showProjectedBalancesOnDashboard}
               onChange={(v) => saveSettings({ showProjectedBalancesOnDashboard: v })}
-              label="Show projected Ending balances"
+              label="Show balance after upcoming bills"
             />
           </div>
-        </div>
+        </section>
 
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {filtered.map((a) => {
-            const b = balances[a.id];
-            const cur = currencyByCode[a.currencyCode];
-            const Icon = TYPE_ICONS[a.type] || Wallet;
-            return (
-              <button
-                key={a.id}
-                onClick={() => navigate(`/account/${a.id}`)}
-                className="group rounded-lg border border-line bg-surface p-3.5 text-left transition-colors hover:border-line-strong hover:bg-surface-2"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span className="rounded-md border border-line bg-surface-2 p-1.5 text-muted group-hover:text-accent">
-                      <Icon size={15} />
-                    </span>
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-semibold">{a.name}</div>
-                      <div className="text-[11px] text-muted">
-                        {a.type} · {a.currencyCode}
+        {/* Spending this month */}
+        <section className="min-w-0">
+          <SectionTitle>Spent in {spending.monthName}</SectionTitle>
+          <Card className="p-4">
+            <p className="num font-display text-3xl font-semibold leading-none">{formatCents(spending.total, heroCur)}</p>
+            {spending.lastTotal > 0 && (
+              <p className={cx('mt-1 text-sm', diff > 0 ? 'text-neg' : 'text-pos')}>
+                {diff > 0 ? '▲' : '▼'} {formatCents(Math.abs(diff), heroCur)} {diff > 0 ? 'more' : 'less'} than this point last month
+              </p>
+            )}
+            {spending.rows.length === 0 ? (
+              <p className="mt-3 text-sm text-muted">Nothing spent yet this month. Tap 💸 Spent to add your first expense.</p>
+            ) : (
+              <ul className="mt-4 space-y-3">
+                {spending.rows.map(([cat, cents]) => {
+                  const look = categoryLook(cat);
+                  return (
+                    <li key={cat}>
+                      <div className="flex items-center gap-2 text-sm">
+                        <span aria-hidden="true">{look.emoji}</span>
+                        <span className="min-w-0 flex-1 truncate">{cat}</span>
+                        <span className="num font-medium">{formatCents(cents, heroCur)}</span>
                       </div>
-                    </div>
-                  </div>
-                  <div className={cx('num text-right text-base font-semibold', b.current < 0 && 'text-neg')}>{formatCents(b.current, cur)}</div>
-                </div>
-                <div className="mt-3 flex justify-between border-t border-line pt-2 text-xs">
-                  <span className="text-muted">
-                    Cleared <span className={cx('num ml-1 text-fg', b.cleared < 0 && 'text-neg')}>{formatCents(b.cleared, cur)}</span>
-                  </span>
-                  {showEnding && a.showProjectedInList && (
-                    <span className="text-muted">
-                      Ending{' '}
-                      <span className={cx('num ml-1 font-medium', b.ending < 0 ? 'text-neg' : 'text-fg')}>{formatCents(b.ending, cur)}</span>
-                    </span>
-                  )}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </section>
+                      <div className="mt-1 h-2 overflow-hidden rounded-full bg-surface-2">
+                        <div className="h-full rounded-full" style={{ width: `${Math.max(4, (cents / maxCat) * 100)}%`, background: `var(--${look.color})` }} />
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {spending.more > 0 && <p className="mt-3 text-xs text-muted">+ {spending.more} smaller categories</p>}
+          </Card>
+        </section>
+      </div>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         {/* Projection */}
-        <section>
+        <section className="min-w-0">
           <SectionTitle
             right={
               currencyCodes.length > 1 && (
-                <Select value={activeChartCurrency} onChange={(e) => setChartCurrency(e.target.value)} className="h-7 w-24 text-xs">
+                <Select value={activeChartCurrency} onChange={(e) => setChartCurrency(e.target.value)} className="h-8 w-24 text-xs">
                   {currencyCodes.map((c) => (
                     <option key={c}>{c}</option>
                   ))}
@@ -218,7 +367,7 @@ export default function Dashboard() {
               )
             }
           >
-            Projection
+            Where your balance is heading
           </SectionTitle>
           <Card className="p-4">
             {chartAccounts.length ? (
@@ -229,53 +378,53 @@ export default function Dashboard() {
                 today={today}
                 currency={currencyByCode[activeChartCurrency]}
                 dateFormat={settings.dateFormat}
-                title={`${typeFilter === 'All' ? 'All' : typeFilter} ${activeChartCurrency} accounts`}
+                title="Bank, savings and cash together"
               />
             ) : (
-              <p className="text-sm text-muted">No accounts to project.</p>
+              <p className="text-sm text-muted">Add a bank, savings or cash account to see this.</p>
             )}
           </Card>
         </section>
 
         {/* Upcoming */}
-        <section>
+        <section className="min-w-0">
           <SectionTitle
             right={
               <Button size="sm" variant="ghost" onClick={() => navigate('/schedules')}>
-                <Repeat size={12} /> Schedules
+                <Repeat size={12} /> All repeating
               </Button>
             }
           >
-            Next 14 days
+            Coming up
           </SectionTitle>
-          <Card className="divide-y divide-line">
-            {upcoming.length === 0 && <p className="p-4 text-sm text-muted">Nothing scheduled in the next two weeks.</p>}
+          <Card className="divide-y divide-line overflow-hidden">
+            {upcoming.length === 0 && (
+              <EmptyState icon={CalendarClock} title="Nothing due in the next two weeks">
+                Add rent, salary or a SIP as a repeating entry and it shows up here.
+              </EmptyState>
+            )}
             {upcoming.map((u) => {
               const cur = currencyByCode[u.account.currencyCode];
               return (
                 <button
                   key={u.id}
                   onClick={() =>
-                    u.kind === 'scheduled'
-                      ? openModal('occurrence', { scheduleId: u.scheduleId, date: u.date })
-                      : openModal('transaction', { tx: u })
+                    u.kind === 'scheduled' ? openModal('occurrence', { scheduleId: u.scheduleId, date: u.date }) : openModal('transaction', { tx: u })
                   }
-                  className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm hover:bg-surface-2"
+                  className="flex w-full items-center gap-3 px-3 py-2.5 text-left text-sm hover:bg-surface-2"
                 >
-                  <span className="num w-14 shrink-0 text-xs text-muted">{shortDate(u.date)}</span>
+                  <CategoryAvatar category={u.category} payee={u.payee} amountCents={u.amountCents} isTransfer={Boolean(u.linkedTransferId)} size="sm" />
                   <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-1.5 truncate font-medium">
-                      {u.payee}
-                      {u.kind === 'scheduled' && <Repeat size={11} className="text-muted" />}
+                    <span className="block truncate font-medium">{u.payee}</span>
+                    <span className="block truncate text-xs text-muted">
+                      {shortDate(u.date)} from {u.account.name}
                     </span>
-                    <span className="block truncate text-xs text-muted">{u.account.name}</span>
                   </span>
-                  <span className={cx('num text-sm', u.amountCents < 0 ? 'text-fg' : 'text-pos')}>{formatCents(u.amountCents, cur, { sign: true })}</span>
+                  <span className={cx('num text-sm font-medium', u.amountCents > 0 && 'text-pos')}>{formatCents(u.amountCents, cur, { sign: true })}</span>
                 </button>
               );
             })}
           </Card>
-          <p className="mt-2 text-[11px] text-muted">As of {formatDate(today, settings.dateFormat)}</p>
         </section>
       </div>
     </div>

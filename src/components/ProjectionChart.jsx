@@ -59,7 +59,7 @@ export default function ProjectionChart({ accounts, txIndex, schedules, today, c
     <div>
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <div className="text-xs font-semibold uppercase tracking-wider text-muted">{title || 'Cashflow projection'}</div>
+          <div className="text-xs font-semibold text-muted">{title || 'Cashflow projection'}</div>
           <div className="mt-0.5 text-sm">
             <span className="num font-semibold">{formatCents(end.balanceCents, currency)}</span>
             <span className="text-muted"> in {days} days </span>

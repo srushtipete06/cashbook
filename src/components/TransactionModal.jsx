@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ArrowLeftRight, Link2, Plus, Repeat, Split, Trash2 } from 'lucide-react';
-import { Button, Field, Input, Modal, Segmented, Select, Textarea, confirmDialog, cx } from './ui.jsx';
+import { Button, Field, Input, Modal, Select, Textarea, confirmDialog, cx } from './ui.jsx';
+import { STARTER_RECEIVED, STARTER_SPENT, categoryLook } from '../lib/categories.js';
 import { centsToPlain, formatCents, parseToCents } from '../lib/money.js';
 import { STATUSES } from '../lib/ledger.js';
 import { deleteTransactions, getState, pushToast, saveTransaction } from '../lib/store.js';
@@ -45,8 +46,8 @@ export async function confirmDeleteTransaction(tx) {
   return true;
 }
 
-export default function TransactionModal({ accountId, tx }) {
-  const { accounts, currencyByCode, categories, payees, today, transactions } = useLedger();
+export default function TransactionModal({ accountId, tx, initialKind }) {
+  const { accounts, currencyByCode, categories, payees, today, transactions, spentRank, receivedRank } = useLedger();
   const isEdit = Boolean(tx);
   const isTransfer = Boolean(tx?.linkedTransferId);
   const initialAccount = tx?.accountId || accountId || accounts[0]?.id;
@@ -55,7 +56,7 @@ export default function TransactionModal({ accountId, tx }) {
   const currency = currencyByCode[account?.currencyCode] || { decimals: 2, symbol: '' };
   const dec = currency.decimals;
 
-  const [kind, setKind] = useState(tx ? (tx.amountCents > 0 ? 'deposit' : 'withdrawal') : 'withdrawal');
+  const [kind, setKind] = useState(tx ? (tx.amountCents > 0 ? 'deposit' : 'withdrawal') : initialKind || 'withdrawal');
   const [amount, setAmount] = useState(tx ? centsToPlain(Math.abs(tx.amountCents), dec) : '');
   const [date, setDate] = useState(tx?.date || today);
   const [payee, setPayee] = useState(tx?.payee || '');
@@ -85,6 +86,8 @@ export default function TransactionModal({ accountId, tx }) {
   }, [isTransfer, tx, transactions, accounts]);
 
   const sign = kind === 'withdrawal' ? -1 : 1;
+  // Your most used categories first, topped up with common ones.
+  const chips = [...new Set([...(kind === 'deposit' ? receivedRank : spentRank), ...(kind === 'deposit' ? STARTER_RECEIVED : STARTER_SPENT)])].slice(0, 8);
   const splitParsed = splits.map((s) => parseToCents(s.amount, dec));
   const splitTotal = splitParsed.reduce((a, v) => a + (v || 0), 0);
 
@@ -133,7 +136,7 @@ export default function TransactionModal({ accountId, tx }) {
       status,
       splits: splitList,
     });
-    pushToast(isEdit ? (isTransfer ? 'Transfer updated on both sides.' : 'Transaction updated.') : 'Transaction added.', 'success');
+    pushToast(isEdit ? (isTransfer ? 'Updated in both accounts.' : 'Saved.') : kind === 'deposit' ? 'Money added 💰' : 'Expense added 💸', 'success');
     closeModal();
   };
 
@@ -145,7 +148,7 @@ export default function TransactionModal({ accountId, tx }) {
 
   return (
     <Modal
-      title={isEdit ? (isTransfer ? 'Edit transfer' : 'Edit transaction') : 'New transaction'}
+      title={isEdit ? (isTransfer ? 'Edit money moved' : 'Edit entry') : kind === 'deposit' ? 'Add money received' : 'Add an expense'}
       onClose={closeModal}
       footer={
         <>
@@ -160,7 +163,7 @@ export default function TransactionModal({ accountId, tx }) {
               onClick={() => openModal('transfer', { fromAccountId: acctId })}
               title="Move money between two accounts"
             >
-              <ArrowLeftRight size={15} /> Transfer instead
+              <ArrowLeftRight size={15} /> Move between accounts
             </Button>
           )}
           <div className="ml-auto flex gap-2">
@@ -168,7 +171,7 @@ export default function TransactionModal({ accountId, tx }) {
               Cancel
             </Button>
             <Button variant="primary" onClick={submit}>
-              {isEdit ? 'Save' : 'Add'}
+              {isEdit ? 'Save' : kind === 'deposit' ? 'Add money' : 'Add expense'}
             </Button>
           </div>
         </>
@@ -190,33 +193,45 @@ export default function TransactionModal({ accountId, tx }) {
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Segmented
-            value={kind}
-            onChange={setKind}
-            options={[
-              { value: 'withdrawal', label: 'Withdrawal' },
-              { value: 'deposit', label: 'Deposit' },
-            ]}
-          />
-          {!isTransfer && (
-            <Button size="sm" variant={splitMode ? 'primary' : 'secondary'} onClick={() => setSplitMode((v) => !v)}>
-              <Split size={13} /> {splitMode ? 'Splitting' : 'Split'}
-            </Button>
-          )}
+        <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Type">
+          {[
+            { value: 'withdrawal', label: 'Spent', emoji: '💸', tone: 'neg' },
+            { value: 'deposit', label: 'Received', emoji: '💰', tone: 'pos' },
+          ].map((o) => (
+            <button
+              key={o.value}
+              type="button"
+              role="radio"
+              aria-checked={kind === o.value}
+              onClick={() => setKind(o.value)}
+              className={cx(
+                'flex h-11 items-center justify-center gap-2 rounded-xl border text-sm font-semibold transition-colors',
+                kind === o.value
+                  ? o.tone === 'neg'
+                    ? 'border-neg bg-neg/10 text-neg'
+                    : 'border-pos bg-pos/10 text-pos'
+                  : 'border-line text-muted hover:text-fg'
+              )}
+            >
+              <span aria-hidden="true">{o.emoji}</span> {o.label}
+            </button>
+          ))}
         </div>
 
         <div className="grid grid-cols-2 gap-3">
           {!splitMode || isTransfer ? (
-            <Field label={`Amount (${account?.currencyCode || ''})`} error={errors.amount}>
-              <Input
-                data-autofocus
-                inputMode="decimal"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                placeholder={dec ? '0.' + '0'.repeat(dec) : '0'}
-                className="num text-right text-base font-semibold"
-              />
+            <Field label="How much?" error={errors.amount}>
+              <div className="relative">
+                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-display text-xl text-muted">{currency.symbol}</span>
+                <Input
+                  data-autofocus
+                  inputMode="decimal"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  placeholder="0"
+                  className={cx('num h-12 pl-9 text-right font-display text-2xl font-semibold', kind === 'withdrawal' ? 'text-neg' : 'text-pos')}
+                />
+              </div>
             </Field>
           ) : (
             <Field label="Total (from splits)">
@@ -225,18 +240,18 @@ export default function TransactionModal({ accountId, tx }) {
               </div>
             </Field>
           )}
-          <Field label="Date" error={errors.date}>
-            <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+          <Field label="When?" error={errors.date}>
+            <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} required className="h-12" />
           </Field>
         </div>
 
-        <Field label="Payee">
+        <Field label={kind === 'deposit' ? 'From whom?' : 'Paid to'}>
           <Input
             value={payee}
             onChange={(e) => setPayee(e.target.value)}
             onBlur={onPayeeBlur}
             list="payee-list"
-            placeholder="Who was this paid to or received from?"
+            placeholder={kind === 'deposit' ? 'e.g. Salary, Rahul, Refund' : 'e.g. Swiggy, DMart, Landlord'}
             autoComplete="off"
           />
           <datalist id="payee-list">
@@ -289,11 +304,33 @@ export default function TransactionModal({ accountId, tx }) {
           </div>
         ) : (
           <Field label="Category">
+            {!isTransfer && (
+              <div className="mb-2 flex flex-wrap gap-1.5">
+                {chips.map((c) => {
+                  const look = categoryLook(c);
+                  const active = category === c;
+                  return (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setCategory(active ? '' : c)}
+                      className={cx(
+                        'inline-flex h-8 items-center gap-1 rounded-full border px-2.5 text-xs font-medium transition-colors',
+                        active ? 'animate-pop border-transparent text-fg' : 'border-line text-muted hover:text-fg'
+                      )}
+                      style={active ? { background: `color-mix(in srgb, var(--${look.color}) 32%, transparent)` } : undefined}
+                    >
+                      <span aria-hidden="true">{look.emoji}</span> {c}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             <Input
               value={category}
               onChange={(e) => setCategory(e.target.value)}
               list="category-list"
-              placeholder="e.g. Groceries"
+              placeholder="Or type your own"
               autoComplete="off"
               disabled={isTransfer && category === 'Transfer'}
             />

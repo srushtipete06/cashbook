@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { LayoutDashboard, Plus, Repeat, Settings as SettingsIcon, Wallet } from 'lucide-react';
-import Dashboard, { TYPE_ICONS } from './views/Dashboard.jsx';
+import { House, Plus, Repeat, Settings as SettingsIcon } from 'lucide-react';
+import Dashboard, { TypeBadge } from './views/Dashboard.jsx';
 import Register from './views/Register.jsx';
 import Schedules from './views/Schedules.jsx';
 import Settings from './views/Settings.jsx';
@@ -109,20 +109,20 @@ function Sidebar({ route }) {
     <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-line bg-surface lg:flex">
       <div className="flex h-14 items-center gap-2 border-b border-line px-4">
         <img src="/icon.svg" alt="" className="h-7 w-7" />
-        <span className="text-base font-semibold tracking-tight">Cashbook</span>
+        <span className="font-display text-xl font-semibold">Cashbook</span>
       </div>
       <nav className="space-y-0.5 p-2">
         <button className={item(route.view === 'dashboard')} onClick={() => navigate('/')}>
-          <LayoutDashboard size={15} /> Dashboard
+          <House size={15} /> Home
         </button>
         <button className={item(route.view === 'schedules')} onClick={() => navigate('/schedules')}>
-          <Repeat size={15} /> Schedules
+          <Repeat size={15} /> Repeating
         </button>
         <button className={item(route.view === 'settings')} onClick={() => navigate('/settings')}>
           <SettingsIcon size={15} /> Settings
         </button>
       </nav>
-      <div className="flex items-center justify-between px-4 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wider text-muted">
+      <div className="flex items-center justify-between px-4 pb-1 pt-3 text-xs font-medium text-muted">
         Accounts
         <button className="rounded p-0.5 hover:bg-surface-2 hover:text-fg" onClick={() => openModal('account')} aria-label="New account">
           <Plus size={14} />
@@ -130,12 +130,11 @@ function Sidebar({ route }) {
       </div>
       <div className="scrollbar-thin flex-1 space-y-0.5 overflow-y-auto p-2 pt-0">
         {accounts.map((a) => {
-          const Icon = TYPE_ICONS[a.type] || Wallet;
           const b = balances[a.id];
           const active = route.view === 'account' && route.id === a.id;
           return (
             <button key={a.id} className={cx(item(active), 'h-auto py-1.5')} onClick={() => navigate(`/account/${a.id}`)}>
-              <Icon size={14} className="shrink-0 text-muted" />
+              <TypeBadge type={a.type} size="sm" />
               <span className="min-w-0 flex-1 truncate text-left">{a.name}</span>
               <span className={cx('num text-xs', b?.current < 0 ? 'text-neg' : 'text-muted')}>
                 {b ? formatCents(b.current, currencyByCode[a.currencyCode]) : ''}
@@ -145,7 +144,7 @@ function Sidebar({ route }) {
         })}
         {!accounts.length && <p className="px-2 text-xs text-muted">No accounts yet.</p>}
       </div>
-      <div className="border-t border-line px-4 py-2 text-[11px] text-muted">Stored only on this device · works offline</div>
+      <div className="border-t border-line px-4 py-2 text-[11px] text-muted">Your data stays on this device and works offline.</div>
     </aside>
   );
 }
@@ -156,10 +155,10 @@ function MobileNav({ route }) {
   return (
     <nav className="fixed inset-x-0 bottom-0 z-30 flex h-[calc(3.5rem+env(safe-area-inset-bottom))] border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
       <button className={tab(route.view === 'dashboard' || route.view === 'account')} onClick={() => navigate('/')}>
-        <LayoutDashboard size={18} /> Accounts
+        <House size={18} /> Home
       </button>
       <button className={tab(route.view === 'schedules')} onClick={() => navigate('/schedules')}>
-        <Repeat size={18} /> Schedules
+        <Repeat size={18} /> Repeating
       </button>
       <button
         className="flex flex-1 items-center justify-center"
@@ -168,7 +167,7 @@ function MobileNav({ route }) {
         }
         aria-label="New transaction"
       >
-        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-accent text-accent-fg shadow-lg">
+        <span className="flex h-12 w-12 -translate-y-3 items-center justify-center rounded-full bg-accent text-accent-fg shadow-lg ring-4 ring-bg">
           <Plus size={20} />
         </span>
       </button>
@@ -184,7 +183,7 @@ function MobileHeader({ route }) {
   return (
     <header className="sticky top-0 z-20 flex h-[calc(3rem+env(safe-area-inset-top))] items-center pt-[env(safe-area-inset-top)] gap-2 border-b border-line bg-surface/95 px-3 backdrop-blur lg:hidden">
       <img src="/icon.svg" alt="" className="h-6 w-6" />
-      <span className="font-semibold">Cashbook</span>
+      <span className="font-display text-lg font-semibold">Cashbook</span>
       {accounts.length > 0 && (
         <select
           aria-label="Jump to account"
@@ -192,7 +191,7 @@ function MobileHeader({ route }) {
           value={route.view === 'account' ? route.id : ''}
           onChange={(e) => navigate(e.target.value ? `/account/${e.target.value}` : '/')}
         >
-          <option value="">All accounts</option>
+          <option value="">Home</option>
           {accounts.map((a) => (
             <option key={a.id} value={a.id}>
               {a.name}
@@ -226,7 +225,7 @@ export default function App() {
   else view = <Dashboard />;
 
   return (
-    <div className="flex min-h-full">
+    <div className="flex min-h-full overflow-x-clip">
       <Sidebar route={route} />
       <div className="min-w-0 flex-1">
         <MobileHeader route={route} />
