@@ -76,3 +76,4 @@ public/                    manifest, service worker, icon
 - The encrypted backup password cannot be recovered. Keep it somewhere safe.
 - Browsers can clear site storage under pressure, so take a backup now and then.
 # cashbook
+# cashbook
