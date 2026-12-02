@@ -75,3 +75,4 @@ public/                    manifest, service worker, icon
 - Deleting a transaction that a schedule posted does not make it post again.
 - The encrypted backup password cannot be recovered. Keep it somewhere safe.
 - Browsers can clear site storage under pressure, so take a backup now and then.
+# cashbook
