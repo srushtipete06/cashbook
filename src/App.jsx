@@ -154,7 +154,7 @@ function MobileNav({ route }) {
   const { accounts } = useLedger();
   const tab = (active) => cx('flex flex-1 flex-col items-center justify-center gap-0.5 text-[10px] font-medium', active ? 'text-accent' : 'text-muted');
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-30 flex h-14 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+    <nav className="fixed inset-x-0 bottom-0 z-30 flex h-[calc(3.5rem+env(safe-area-inset-bottom))] border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
       <button className={tab(route.view === 'dashboard' || route.view === 'account')} onClick={() => navigate('/')}>
         <LayoutDashboard size={18} /> Accounts
       </button>
@@ -182,7 +182,7 @@ function MobileNav({ route }) {
 function MobileHeader({ route }) {
   const { accounts } = useLedger();
   return (
-    <header className="sticky top-0 z-20 flex h-12 items-center gap-2 border-b border-line bg-surface/95 px-3 backdrop-blur lg:hidden">
+    <header className="sticky top-0 z-20 flex h-[calc(3rem+env(safe-area-inset-top))] items-center pt-[env(safe-area-inset-top)] gap-2 border-b border-line bg-surface/95 px-3 backdrop-blur lg:hidden">
       <img src="/icon.svg" alt="" className="h-6 w-6" />
       <span className="font-semibold">Cashbook</span>
       {accounts.length > 0 && (

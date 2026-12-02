@@ -2,6 +2,12 @@
 // Parsing and formatting are done with string/integer math only — never floats.
 
 const groupFmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+// Rupees use Indian grouping: 1,00,000 and 1,00,00,000.
+const indianFmt = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
+
+function grouper(currency) {
+  return currency?.code === 'INR' ? indianFmt : groupFmt;
+}
 
 export function pow10(d) {
   let n = 1;
@@ -61,7 +67,7 @@ export function formatCents(cents, currency, { sign = false } = {}) {
   const major = Math.floor(abs / p);
   const minor = abs % p;
   const body =
-    groupFmt.format(major) + (decimals > 0 ? '.' + String(minor).padStart(decimals, '0') : '');
+    grouper(currency).format(major) + (decimals > 0 ? '.' + String(minor).padStart(decimals, '0') : '');
   const prefix = neg ? '-' : sign && cents > 0 ? '+' : '';
   const spacer = symbol.length > 1 && /[A-Za-z]$/.test(symbol) ? ' ' : '';
   return `${prefix}${symbol}${spacer}${body}`;

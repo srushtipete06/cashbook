@@ -5,7 +5,7 @@ import { occurrenceDates } from './schedules.js';
 import { uid } from './store.js';
 
 /**
- * Builds a realistic demo backup relative to `today`: six accounts in two currencies,
+ * Builds a realistic Indian demo backup relative to `today`: seven accounts (rupees plus one USD),
  * cleared / reconciled history, linked transfers, a split, a future bill that causes an
  * overdraft dip, and recurring schedules (one skipped and one modified occurrence).
  * It is loaded through the same validated, atomic restore path as a real backup.
@@ -22,13 +22,13 @@ export function buildDemoBackup(today, settings) {
     createdAt: new Date().toISOString(),
     sortIndex,
   });
-  const chk = acc('Everyday Checking', 'Checking', 'USD', 185000, 0);
-  const sav = acc('High-Yield Savings', 'Savings', 'USD', 820000, 1);
-  const cc = acc('Rewards Visa', 'Credit Card', 'USD', -61240, 2);
-  const cash = acc('Wallet Cash', 'Cash', 'USD', 14000, 3);
-  const inv = acc('Brokerage', 'Investment', 'USD', 1530000, 4);
-  const inr = acc('HDFC Savings', 'Savings', 'INR', 8500000, 5);
-  const car = acc('Car Loan', 'Liability', 'USD', -1248000, 6);
+  const chk = acc('HDFC Savings A/c', 'Savings', 'INR', 500000, 0);
+  const sav = acc('Emergency Fund (Kotak)', 'Savings', 'INR', 25000000, 1);
+  const cc = acc('ICICI Credit Card', 'Credit Card', 'INR', -1864000, 2);
+  const cash = acc('Cash Wallet', 'Cash', 'INR', 450000, 3);
+  const inv = acc('Zerodha Portfolio', 'Investment', 'INR', 31250000, 4);
+  const usd = acc('Wise USD Account', 'Savings', 'USD', 124000, 5);
+  const car = acc('Car Loan (HDFC)', 'Liability', 'INR', -38500000, 6);
 
   const transactions = [];
   const order = new Map();
@@ -65,55 +65,54 @@ export function buildDemoBackup(today, settings) {
     b.linkedTransferId = a.id;
   };
 
-  // Checking history
-  add(chk, -42, 'Whole Foods Market', 'Groceries', -8734);
-  add(chk, -40, 'City Water & Power', 'Utilities', -11280);
-  add(chk, -37, 'Shell', 'Fuel', -4615);
-  add(chk, -33, 'Blue Bottle Coffee', 'Dining', -1275);
-  add(chk, -33, 'Amazon', 'Shopping', -3999);
-  add(chk, -29, 'Trader Joe’s', 'Groceries', -6418);
-  add(chk, -26, 'Comcast Xfinity', 'Internet', -7999);
-  add(chk, -23, 'Dentist — Dr. Patel', 'Health', -15000);
-  add(chk, -19, 'Chipotle', 'Dining', -1842);
-  const costco = add(chk, -16, 'Costco Wholesale', 'Split', -18642, {
+  // Main bank account history (amounts in paise: ₹2,345.60 = 234560)
+  add(chk, -42, 'BigBasket', 'Groceries', -234560);
+  add(chk, -40, 'BESCOM Electricity', 'Utilities', -187000);
+  add(chk, -37, 'Indian Oil Petrol Pump', 'Fuel', -200000);
+  add(chk, -33, 'Starbucks', 'Dining', -38000);
+  add(chk, -33, 'Amazon.in', 'Shopping', -129900);
+  add(chk, -29, 'DMart', 'Groceries', -345640);
+  add(chk, -26, 'Airtel Xstream Fiber', 'Internet', -117800);
+  add(chk, -23, 'Apollo Pharmacy', 'Health', -64000);
+  add(chk, -19, 'Swiggy', 'Dining', -48600);
+  const dmart = add(chk, -16, 'DMart', 'Split', -400000, {
     splits: [
-      { category: 'Groceries', amountCents: -12410, memo: 'Weekly stock-up' },
-      { category: 'Household', amountCents: -6232, memo: 'Paper goods, detergent' },
+      { category: 'Groceries', amountCents: -285000, memo: 'Monthly ration' },
+      { category: 'Household', amountCents: -115000, memo: 'Cleaning supplies' },
     ],
   });
-  costco.notes = 'Split across groceries and household';
-  add(chk, -13, 'Venmo — Alex', 'Reimbursement', 4500, { notes: 'Concert tickets' });
-  add(chk, -9, 'Target', 'Shopping', -5421);
-  add(chk, -7, 'Shell', 'Fuel', -5102);
-  add(chk, -4, 'Safeway', 'Groceries', -7336);
-  add(chk, -2, 'Blue Bottle Coffee', 'Dining', -980);
-  add(chk, 0, 'Farmers Market', 'Groceries', -2650);
+  dmart.notes = 'Split across groceries and household';
+  add(chk, -13, 'UPI from Rahul', 'Reimbursement', 150000, { notes: 'Movie tickets share' });
+  add(chk, -9, 'Myntra', 'Shopping', -189900);
+  add(chk, -7, 'HP Petrol Pump', 'Fuel', -200000);
+  add(chk, -4, 'Zepto', 'Groceries', -93200);
+  add(chk, -2, 'Chaayos', 'Dining', -42000);
+  add(chk, 0, 'Sabzi Mandi', 'Groceries', -34000);
 
   // Credit card
-  add(cc, -35, 'Delta Air Lines', 'Travel', -38420);
-  add(cc, -27, 'Uber', 'Transport', -2318);
-  add(cc, -18, 'Best Buy', 'Electronics', -12999);
-  add(cc, -8, 'DoorDash', 'Dining', -3466);
-  add(cc, -3, 'Apple', 'Subscriptions', -299);
+  add(cc, -35, 'IndiGo Airlines', 'Travel', -864000);
+  add(cc, -27, 'Ola Cabs', 'Transport', -42000);
+  add(cc, -18, 'Croma', 'Electronics', -1299900);
+  add(cc, -8, 'Zomato', 'Dining', -75600);
+  add(cc, -3, 'Spotify', 'Subscriptions', -11900);
 
-  // Cash, investment, INR
-  add(cash, -11, 'Food truck', 'Dining', -1400);
-  add(cash, -3, 'Parking meter', 'Transport', -600);
-  add(inv, -30, 'Dividend — VTI', 'Investment Income', 18233);
-  add(inv, -15, 'Market value change', 'Unrealized Gain', 41210, { status: 'Cleared' });
-  add(inr, -25, 'BigBasket', 'Groceries', -342050);
-  add(inr, -12, 'Airtel Postpaid', 'Phone', -79900);
-  add(inr, -6, 'Salary credit', 'Income', 9500000, { status: 'Cleared' });
+  // Cash, investments, USD
+  add(cash, -11, 'Chai stall', 'Dining', -12000);
+  add(cash, -3, 'Auto rickshaw', 'Transport', -15000);
+  add(inv, -30, 'Dividend — ITC', 'Investment Income', 182000);
+  add(inv, -15, 'Market value change', 'Unrealized Gain', 2450000, { status: 'Cleared' });
+  add(usd, -25, 'Upwork payment', 'Freelance', 85000, { status: 'Cleared' });
+  add(usd, -12, 'Wise fee', 'Bank Charges', -1200);
 
   // Linked transfers
-  transfer(chk, sav, -38, 50000, 'Monthly savings');
-  transfer(chk, cc, -22, 45000, 'Card payment');
-  transfer(chk, car, -20, 38500, 'Loan payment');
-  transfer(chk, cash, -5, 10000, 'ATM withdrawal');
+  transfer(chk, sav, -38, 1000000, 'Monthly savings');
+  transfer(chk, cc, -22, 1500000, 'Card bill payment');
+  transfer(chk, car, -20, 1245000, 'Car loan EMI');
+  transfer(chk, cash, -5, 300000, 'ATM withdrawal');
 
-  // Future-dated manual bills (cause a projected overdraft dip)
-  add(chk, 8, 'County Property Tax', 'Taxes', -390000, { notes: 'Semi-annual installment' });
-  add(chk, 12, 'GEICO', 'Insurance', -124000, { notes: '6-month auto premium' });
+  // Future-dated bills (cause a projected overdraft dip)
+  add(chk, 8, 'LIC Premium', 'Insurance', -12500000, { notes: 'Annual life insurance premium' });
+  add(chk, 12, 'Car insurance renewal', 'Insurance', -1450000, { notes: 'Comprehensive cover' });
 
   // Schedules (past occurrences are auto-posted by the app on load)
   const firstOfMonth = today.slice(0, 8) + '01';
@@ -129,38 +128,38 @@ export function buildDemoBackup(today, settings) {
     ...fields,
   });
   const salary = schedule({
-    name: 'Paycheck',
+    name: 'Salary',
     accountId: chk.id,
-    payee: 'Acme Corp Payroll',
+    payee: 'Acme Technologies Pvt Ltd',
     category: 'Income',
-    amountCents: 265000,
-    frequency: 'Biweekly',
-    startDate: d(-24),
+    amountCents: 7800000,
+    frequency: 'Monthly',
+    startDate: addMonthsClamped(firstOfMonth, -2),
   });
   const rent = schedule({
     name: 'Rent',
     accountId: chk.id,
-    payee: 'Maple Court Apartments',
+    payee: 'Landlord — Mr. Sharma',
     category: 'Housing',
-    amountCents: -165000,
+    amountCents: -2200000,
     frequency: 'Monthly',
-    startDate: addMonthsClamped(firstOfMonth, -1),
+    startDate: addDays(addMonthsClamped(firstOfMonth, -2), 4),
   });
   const gym = schedule({
     name: 'Gym',
     accountId: chk.id,
-    payee: 'Peak Fitness',
+    payee: 'Cult.fit',
     category: 'Health',
-    amountCents: -4500,
+    amountCents: -150000,
     frequency: 'Monthly',
     startDate: d(-50),
   });
   const phone = schedule({
-    name: 'Phone',
+    name: 'Mobile recharge',
     accountId: chk.id,
-    payee: 'T-Mobile',
+    payee: 'Jio Prepaid',
     category: 'Phone',
-    amountCents: -6800,
+    amountCents: -34900,
     frequency: 'Monthly',
     startDate: d(-40),
   });
@@ -169,40 +168,40 @@ export function buildDemoBackup(today, settings) {
     accountId: cc.id,
     payee: 'Netflix',
     category: 'Subscriptions',
-    amountCents: -1549,
+    amountCents: -19900,
     frequency: 'Monthly',
     startDate: d(-45),
   });
   const coffee = schedule({
-    name: 'Coffee fund',
+    name: 'Milk',
     accountId: cash.id,
-    payee: 'Coffee',
-    category: 'Dining',
-    amountCents: -450,
+    payee: 'Doodhwala',
+    category: 'Groceries',
+    amountCents: -42000,
     frequency: 'Weekly',
     startDate: d(-6),
     endDate: d(40),
   });
   const sip = schedule({
     name: 'Mutual fund SIP',
-    accountId: inr.id,
-    payee: 'Axis Bluechip SIP',
+    accountId: chk.id,
+    payee: 'Axis Bluechip Fund SIP',
     category: 'Investments',
     amountCents: -500000,
     frequency: 'Monthly',
-    startDate: d(-20),
+    startDate: addDays(addMonthsClamped(firstOfMonth, -2), 9),
   });
 
-  // Skip the next gym charge and bump the next phone bill.
+  // Skip the next gym charge and bump the next mobile recharge.
   const nextGym = occurrenceDates(gym, d(1), d(60))[0];
   if (nextGym) gym.skippedDates = [nextGym];
   const nextPhone = occurrenceDates(phone, d(1), d(60))[0];
-  if (nextPhone) phone.modifiedOccurrences = { [nextPhone]: { amountCents: -8235, notes: 'Includes roaming' } };
+  if (nextPhone) phone.modifiedOccurrences = { [nextPhone]: { amountCents: -39900, notes: 'Plan price increased' } };
 
   // Pre-post older occurrences with realistic statuses; anything due in the last few days is
   // left for the app's auto-poster so you can see it work on load.
   const schedules = [salary, rent, gym, phone, streaming, coffee, sip];
-  const accountById = new Map([chk, sav, cc, cash, inv, inr, car].map((a) => [a.id, a]));
+  const accountById = new Map([chk, sav, cc, cash, inv, usd, car].map((a) => [a.id, a]));
   for (const s of schedules) {
     for (const date of occurrenceDates(s, s.startDate, d(-3))) {
       if (s.skippedDates.includes(date)) continue;
@@ -220,7 +219,7 @@ export function buildDemoBackup(today, settings) {
     version: BACKUP_VERSION,
     exportedAt: new Date().toISOString(),
     data: {
-      accounts: [chk, sav, cc, cash, inv, inr, car],
+      accounts: [chk, sav, cc, cash, inv, usd, car],
       transactions,
       schedules,
       currencies: BUILTIN_CURRENCIES,

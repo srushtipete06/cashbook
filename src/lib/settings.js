@@ -5,12 +5,12 @@ export const SAME_DAY_ORDERS = ['oldest-first', 'newest-first', 'largest-first']
 export const PROJECTION_WINDOWS = [30, 60, 90, 180, 365];
 
 export const DEFAULT_SETTINGS = {
-  dateFormat: 'MM/DD/YYYY',
+  dateFormat: 'DD/MM/YYYY',
   theme: 'system',
   sameDaySortOrder: 'oldest-first',
   showProjectedBalancesOnDashboard: true,
   projectionWindowDays: 30,
-  defaultCurrencyCode: 'USD',
+  defaultCurrencyCode: 'INR',
 };
 
 export function normalizeSettings(s = {}) {

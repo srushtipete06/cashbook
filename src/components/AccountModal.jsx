@@ -80,7 +80,7 @@ export default function AccountModal({ account }) {
     >
       <form onSubmit={submit} className="space-y-3">
         <Field label="Name" error={errors.name}>
-          <Input data-autofocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Everyday Checking" />
+          <Input data-autofocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. HDFC Savings A/c" />
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Type">

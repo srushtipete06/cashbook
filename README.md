@@ -13,9 +13,29 @@ npm run preview    # serve the production build
 
 Needs Node 18+. Open **Settings → Load demo data** to try every feature right away.
 
+## Make the Android app
+
+The same code runs as an Android app through Capacitor.
+
+You need Node 20+ and Android Studio (it includes the Android SDK and Java).
+
+```bash
+npm install
+npm run android:init   # first time only: builds the web app and creates the android/ folder
+npm run android        # rebuild, copy into android/, and open Android Studio
+```
+
+In Android Studio, wait for Gradle to finish. Then press ▶ Run to start it on the emulator or a phone with USB debugging on.
+To get an APK you can install or share, use **Build → Build App Bundle(s) / APK(s) → Build APK(s)**.
+The file appears in `android/app/build/outputs/apk/debug/app-debug.apk`.
+
+After every code change, run `npm run android` again.
+In the app, backups and CSV exports open Android's share sheet (Save to Drive or Files, WhatsApp, Gmail…), and the back button closes dialogs before leaving a screen.
+To change the app icon, right-click `android/app/src/main/res` in Android Studio → **New → Image Asset**.
+
 ## Stack
 
-React 19 · Vite 6 · Tailwind CSS v4 (`@tailwindcss/vite`) · lucide-react · Recharts. Storage is a small IndexedDB wrapper (`src/lib/db.js`), so there is no Dexie dependency.
+React 19 · Vite 6 (SWC) · Tailwind CSS v4 (`@tailwindcss/vite`) · lucide-react · Recharts. Storage is a small IndexedDB wrapper (`src/lib/db.js`), so there is no Dexie dependency.
 
 ## How the money works
 
@@ -39,7 +59,7 @@ React 19 · Vite 6 · Tailwind CSS v4 (`@tailwindcss/vite`) · lucide-react · R
 | CSV | Export any register; import with column auto-detection (Date, Payee/Description, Amount or Debit/Credit, Category, Notes, Status) and a preview before anything is imported |
 | Backup | Single `.json` file, or `.cashflow.enc` encrypted with AES-GCM 256 using a key derived from your password with PBKDF2-SHA256 (310k iterations) |
 | Safe restore | The whole file is validated first (types, integer cents, dates, references, and that transfer pairs point at each other). It is then written in **one IndexedDB transaction**. A bad file or wrong password leaves existing data untouched. |
-| Localization | 14 built-in currencies (USD, INR, EUR, GBP, JPY, QAR, AED, SAR, CAD, AUD, CHF, CNY, SGD, KWD) plus custom ones; date formats MM/DD/YYYY, DD/MM/YYYY, YYYY-MM-DD |
+| Localization | Rupees by default (₹1,00,000 Indian grouping, lakh/crore on chart axes, DD/MM/YYYY). 14 built-in currencies (USD, INR, EUR, GBP, JPY, QAR, AED, SAR, CAD, AUD, CHF, CNY, SGD, KWD) plus custom ones; date formats MM/DD/YYYY, DD/MM/YYYY, YYYY-MM-DD |
 | Themes | Light, Dark, High-contrast, Follow system (also honours the OS "more contrast" setting) |
 | Shortcuts | `N` new transaction · `T` transfer · `/` search · `Esc` close dialog or clear search · `G` then `D` dashboard · `G` then `S` schedules |
 
@@ -75,8 +95,3 @@ public/                    manifest, service worker, icon
 - Deleting a transaction that a schedule posted does not make it post again.
 - The encrypted backup password cannot be recovered. Keep it somewhere safe.
 - Browsers can clear site storage under pressure, so take a backup now and then.
-# cashbook
-# cashbook
-# cashbook
-# cashbook
-# cashbook

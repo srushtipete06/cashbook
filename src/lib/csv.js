@@ -1,6 +1,7 @@
 import { centsToPlain, parseToCents } from './money.js';
 import { parseDate } from './dates.js';
 import { STATUSES } from './ledger.js';
+import { isNative, saveFileNative } from './native.js';
 
 function escapeCell(v) {
   const s = v === null || v === undefined ? '' : String(v);
@@ -66,13 +67,13 @@ export function registerToCSV(account, rows, currency) {
 }
 
 const ALIASES = {
-  date: ['date', 'transaction date', 'posted date', 'posting date', 'value date'],
-  payee: ['payee', 'description', 'name', 'merchant', 'narration', 'details'],
+  date: ['date', 'transaction date', 'txn date', 'tran date', 'posted date', 'posting date', 'value date', 'value dt'],
+  payee: ['payee', 'description', 'name', 'merchant', 'narration', 'details', 'particulars', 'remarks'],
   category: ['category'],
   notes: ['notes', 'memo', 'note', 'reference'],
-  amount: ['amount', 'value', 'amount (usd)', 'transaction amount'],
-  debit: ['debit', 'withdrawal', 'withdrawals', 'outflow', 'paid out', 'money out'],
-  credit: ['credit', 'deposit', 'deposits', 'inflow', 'paid in', 'money in'],
+  amount: ['amount', 'value', 'amount (inr)', 'amount (usd)', 'transaction amount'],
+  debit: ['debit', 'withdrawal', 'withdrawals', 'withdrawal amt.', 'withdrawal amount', 'debit amount', 'dr', 'outflow', 'paid out', 'money out'],
+  credit: ['credit', 'deposit', 'deposits', 'deposit amt.', 'deposit amount', 'credit amount', 'cr', 'inflow', 'paid in', 'money in'],
   status: ['status', 'cleared'],
 };
 
@@ -133,6 +134,7 @@ export function csvToDrafts(text, { decimals, dateFormat }) {
 }
 
 export function downloadText(filename, text, mime = 'text/plain') {
+  if (isNative) return saveFileNative(filename, text);
   const blob = new Blob([text], { type: `${mime};charset=utf-8` });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

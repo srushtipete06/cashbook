@@ -11,6 +11,12 @@ function compact(cents, currency) {
   const abs = Math.abs(major);
   const sym = currency?.symbol ?? '';
   const sign = major < 0 ? '-' : '';
+  if (currency?.code === 'INR') {
+    if (abs >= 1e7) return `${sign}${sym}${(abs / 1e7).toFixed(abs >= 1e8 ? 0 : 1)}Cr`;
+    if (abs >= 1e5) return `${sign}${sym}${(abs / 1e5).toFixed(abs >= 1e6 ? 0 : 1)}L`;
+    if (abs >= 1e3) return `${sign}${sym}${(abs / 1e3).toFixed(abs >= 1e4 ? 0 : 1)}k`;
+    return `${sign}${sym}${Math.round(abs)}`;
+  }
   if (abs >= 1e9) return `${sign}${sym}${(abs / 1e9).toFixed(1)}B`;
   if (abs >= 1e6) return `${sign}${sym}${(abs / 1e6).toFixed(1)}M`;
   if (abs >= 1e3) return `${sign}${sym}${(abs / 1e3).toFixed(abs >= 1e4 ? 0 : 1)}k`;
