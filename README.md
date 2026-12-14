@@ -1,6 +1,46 @@
-# Cashbook — offline checkbook register
+# ArthaFlow — offline money manager (formerly Cashbook)
+
+ArthaFlow (अर्थ = money) is a private cash-in / cash-out app made for India: rupees with lakh/crore grouping, UPI and other payment modes, GST, budgets, an udhaar khata with WhatsApp reminders, and PDF/CSV statements.
 
 A local-first personal ledger with a checkbook-style register: three balances per account (Current, Cleared, Ending), linked transfers, recurring schedules, split transactions, an overdraft-aware projection chart, CSV import and export, and plain or password-encrypted backups. There is no backend and no login. All data stays in this browser's IndexedDB.
+
+## Android: emulator and APK
+
+**Run in the emulator (Mac with Android Studio):**
+1. Android Studio → Device Manager → create a phone (e.g. Pixel 8, API 35) and start it.
+2. `npm install`, then `npm run android:init` once (skip if `android/` already exists).
+3. `npm run android:run` builds, copies the app in and asks which emulator or plugged-in phone to run on.
+   `npm run android` opens Android Studio instead; press the green ▶ Run button there.
+4. Optional, once: `npm run android:icons` for the ArthaFlow icon and splash screen (from `assets/`).
+
+**Get an APK without a computer setup:** push to GitHub. The workflow in `.github/workflows/android-apk.yml`
+builds it on GitHub's servers (about 5 minutes). Open the repo → **Actions** → latest **Android APK** run →
+**Artifacts** → `ArthaFlow-apk` (a zip containing the .apk). Push a tag such as `v1.1.0` to also get it on the Releases page.
+
+**Build the APK yourself:** `npm run apk` (Mac/Linux) or `npm run apk:win` (Windows). The file is at
+`android/app/build/outputs/apk/debug/app-debug.apk`.
+
+To install on a phone, copy the APK over (or download it on the phone), open it and allow "Install unknown apps" for
+that app once. It is a debug build: fine for you and testers, but the Play Store needs a signed release build.
+
+## What's new in ArthaFlow
+
+| Area | What you get |
+|---|---|
+| Cash In / Cash Out | Green and red buttons on every account, **Save & new** for quick entry, an entry time, and a built-in calculator in every amount box (`250+120*2`) |
+| Amounts in words | ₹1,25,050 shows as "One lakh twenty-five thousand fifty rupees" under the amount box |
+| Payment modes | Cash, UPI, Card, Net banking, Cheque, Other on every entry; filter the register by mode |
+| GST | Mark an entry as GST-inclusive (quick 5% / 18% / 40% or any rate); reports total the GST paid |
+| Reports | This month, last month, last 3 months, this or last **financial year (April–March)**, all time or custom; cash in, cash out, net, savings rate, month-by-month chart, categories, payment modes, biggest expenses |
+| PDF / CSV statements | A statement with Cash in, Cash out and running Balance columns (opening and closing balance for one account). On the web it opens the print dialog (Save as PDF); on Android it opens the share sheet |
+| Budgets | A monthly limit for all spending and/or per category, with pace ("at this pace ₹X by month end"), money left per day, and warnings at 80% and when you go over |
+| Udhaar khata | People and shops you lend to or borrow from, "You will get / You will give" totals, running balance, Settle up, Call and one-tap WhatsApp reminders. Optionally writes the same money into an account |
+| Archive accounts | Closed books leave the home screen and totals but keep their history |
+| App lock | A 4–6 digit PIN (salted PBKDF2 hash, never in backups) that locks on open and after the app is in the background |
+
+Backups are now version 2 (they include budgets and khata). Version 1 backups still restore. The database name stays `cashbook`, so existing data keeps loading after the rename, and the Android app id is unchanged, so it updates in place.
+
+Shortcuts added: `G` then `R` reports · `G` then `B` budgets · `G` then `K` khata.
 
 ## Run it
 

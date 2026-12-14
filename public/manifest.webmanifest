@@ -1,6 +1,6 @@
 {
-  "name": "Cashbook — Checkbook Register",
-  "short_name": "Cashbook",
+  "name": "ArthaFlow — Money Manager",
+  "short_name": "ArthaFlow",
   "description": "A private, offline checkbook register and account ledger.",
   "start_url": "/",
   "scope": "/",

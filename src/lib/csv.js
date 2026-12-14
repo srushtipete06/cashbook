@@ -2,6 +2,7 @@ import { centsToPlain, parseToCents } from './money.js';
 import { parseDate } from './dates.js';
 import { STATUSES } from './ledger.js';
 import { isNative, saveFileNative } from './native.js';
+import { PAYMENT_MODES, gstPortion } from './india.js';
 
 function escapeCell(v) {
   const s = v === null || v === undefined ? '' : String(v);
@@ -51,7 +52,7 @@ export function parseCSV(text) {
 
 export function registerToCSV(account, rows, currency) {
   const d = currency.decimals;
-  const header = ['Date', 'Payee', 'Category', 'Notes', 'Amount', 'Status', 'Running Balance', 'Type', 'Currency'];
+  const header = ['Date', 'Payee', 'Category', 'Notes', 'Amount', 'Status', 'Running Balance', 'Type', 'Currency', 'Payment Mode', 'GST %', 'GST Amount'];
   const body = rows.map((r) => [
     r.date,
     r.payee,
@@ -62,6 +63,9 @@ export function registerToCSV(account, rows, currency) {
     centsToPlain(r.runningCents, d),
     r.linkedTransferId ? 'Transfer' : r.scheduleId ? 'Scheduled' : 'Manual',
     account.currencyCode,
+    r.paymentMode || '',
+    r.gstRate || '',
+    r.gstRate ? centsToPlain(Math.abs(gstPortion(r.amountCents, r.gstRate)), d) : '',
   ]);
   return toCSV([header, ...body]);
 }
@@ -75,6 +79,7 @@ const ALIASES = {
   debit: ['debit', 'withdrawal', 'withdrawals', 'withdrawal amt.', 'withdrawal amount', 'debit amount', 'dr', 'outflow', 'paid out', 'money out'],
   credit: ['credit', 'deposit', 'deposits', 'deposit amt.', 'deposit amount', 'credit amount', 'cr', 'inflow', 'paid in', 'money in'],
   status: ['status', 'cleared'],
+  mode: ['payment mode', 'mode', 'payment method', 'paid via'],
 };
 
 /**
@@ -128,6 +133,7 @@ export function csvToDrafts(text, { decimals, dateFormat }) {
       notes: get('notes'),
       amountCents: amount,
       status,
+      paymentMode: PAYMENT_MODES.find((m) => m.toLowerCase() === get('mode').toLowerCase()) || null,
     });
   });
   return { drafts, errors };

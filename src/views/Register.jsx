@@ -26,6 +26,7 @@ import { formatDate } from '../lib/dates.js';
 import { downloadText, registerToCSV } from '../lib/csv.js';
 import { deleteTransactions, pushToast, setStatus } from '../lib/store.js';
 import { navigate, openModal, useLedger } from '../lib/hooks.js';
+import { MODE_LOOK, PAYMENT_MODES, formatTime } from '../lib/india.js';
 
 const PAGE = 300;
 
@@ -46,6 +47,7 @@ export default function Register({ accountId }) {
 
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [modeFilter, setModeFilter] = useState('all');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [showProjected, setShowProjected] = useState(true);
@@ -68,7 +70,7 @@ export default function Register({ accountId }) {
 
   const q = query.trim().toLowerCase();
   const qCents = /\d/.test(q) ? parseToCents(q, currency.decimals) : null;
-  const filtersActive = Boolean(q || statusFilter !== 'all' || from || to || !showProjected);
+  const filtersActive = Boolean(q || statusFilter !== 'all' || modeFilter !== 'all' || from || to || !showProjected);
 
   const visible = useMemo(() => {
     const list = allRows.filter((r) => {
@@ -77,12 +79,13 @@ export default function Register({ accountId }) {
         if (r.isVirtual) return false;
         if (statusFilter === 'cleared-any' ? r.status === 'Uncleared' : r.status !== statusFilter) return false;
       }
+      if (modeFilter !== 'all' && (r.paymentMode || 'none') !== modeFilter) return false;
       if (from && r.date < from) return false;
       if (to && r.date > to) return false;
       return matches(r, q, qCents);
     });
     return newestFirst ? list.reverse() : list;
-  }, [allRows, showProjected, statusFilter, from, to, q, qCents, newestFirst]);
+  }, [allRows, showProjected, statusFilter, modeFilter, from, to, q, qCents, newestFirst]);
 
   // Drop selections that are no longer visible.
   const selectable = useMemo(() => visible.filter((r) => !r.isVirtual), [visible]);
@@ -156,6 +159,7 @@ export default function Register({ accountId }) {
   const clearFilters = () => {
     setQuery('');
     setStatusFilter('all');
+    setModeFilter('all');
     setFrom('');
     setTo('');
     setShowProjected(true);
@@ -173,7 +177,7 @@ export default function Register({ accountId }) {
   const shown = visible.slice(0, limit);
 
   return (
-    <div className="space-y-4 pb-24">
+    <div className="space-y-4 pb-36">
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
@@ -181,6 +185,7 @@ export default function Register({ accountId }) {
           <div className="min-w-0">
           <div className="text-xs text-muted">
             {account.type} account in {account.currencyCode}
+            {account.archived && <span className="ml-1.5 rounded bg-surface-2 px-1.5 py-0.5 font-semibold">📦 Archived</span>}
           </div>
           <h1 className="flex items-center gap-2 truncate font-display text-2xl font-semibold leading-tight">
             {account.name}
@@ -283,6 +288,18 @@ export default function Register({ accountId }) {
                 <option value="Cleared">Cleared</option>
                 <option value="Reconciled">Reconciled</option>
                 <option value="cleared-any">Cleared or Reconciled</option>
+              </Select>
+            </label>
+            <label className="text-xs text-muted">
+              Paid by
+              <Select value={modeFilter} onChange={(e) => setModeFilter(e.target.value)} className="mt-1 w-40">
+                <option value="all">Any mode</option>
+                {PAYMENT_MODES.map((m) => (
+                  <option key={m} value={m}>
+                    {MODE_LOOK[m].emoji} {m}
+                  </option>
+                ))}
+                <option value="none">Not set</option>
               </Select>
             </label>
             <label className="text-xs text-muted">
@@ -390,6 +407,26 @@ export default function Register({ accountId }) {
           </div>
         </div>
       )}
+
+      {/* Cash In / Cash Out, always within thumb reach */}
+      {selected.size === 0 && (
+        <div className="no-print fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 flex justify-center px-4 lg:bottom-6 lg:left-64">
+          <div className="flex overflow-hidden rounded-full shadow-lg ring-4 ring-bg">
+            <button
+              onClick={() => openModal('transaction', { accountId: account.id, initialKind: 'deposit' })}
+              className="flex h-12 items-center gap-1.5 bg-pos px-5 text-sm font-semibold text-white active:brightness-90"
+            >
+              ↙ Cash In
+            </button>
+            <button
+              onClick={() => openModal('transaction', { accountId: account.id, initialKind: 'withdrawal' })}
+              className="flex h-12 items-center gap-1.5 bg-neg px-5 text-sm font-semibold text-white active:brightness-90"
+            >
+              ↗ Cash Out
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -427,7 +464,13 @@ const RegisterRow = memo(function RegisterRow({ row: r, currency, dateFormat, ch
     if (r.isVirtual) openModal('occurrence', { scheduleId: r.scheduleId, date: r.date });
     else openModal('transaction', { tx: r });
   };
-  const subtitle = [r.splits?.length ? r.splits.map((s) => s.category || 'Uncategorized').join(', ') : r.category, r.notes]
+  const subtitle = [
+    formatTime(r.time),
+    r.paymentMode ? `${MODE_LOOK[r.paymentMode]?.emoji || ''} ${r.paymentMode}` : '',
+    r.splits?.length ? r.splits.map((s) => s.category || 'Uncategorized').join(', ') : r.category,
+    r.gstRate ? `GST ${r.gstRate}%` : '',
+    r.notes,
+  ]
     .filter(Boolean)
     .join(' · ');
   return (

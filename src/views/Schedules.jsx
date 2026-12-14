@@ -1,10 +1,11 @@
 import { useMemo } from 'react';
-import { Pencil, Plus, Repeat, Trash2 } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Pencil, Plus, Repeat, Trash2 } from 'lucide-react';
 import { Button, Card, EmptyState, cx } from '../components/ui.jsx';
 import { confirmDeleteSchedule } from '../components/ScheduleModal.jsx';
 import { formatCents } from '../lib/money.js';
 import { formatDate } from '../lib/dates.js';
 import { nextOccurrence } from '../lib/schedules.js';
+import { projectedForAccount } from '../lib/ledger.js';
 import { navigate, openModal, useLedger } from '../lib/hooks.js';
 
 export default function Schedules() {
@@ -22,6 +23,28 @@ export default function Schedules() {
       .sort((a, b) => (a.next?.date || '9999').localeCompare(b.next?.date || '9999'));
   }, [schedules, accounts, today, transactions]);
 
+  // Design: what is coming in and going out over the next 30 days.
+  const next30 = useMemo(() => {
+    let cin = 0;
+    let cout = 0;
+    let nIn = 0;
+    let nOut = 0;
+    for (const a of accounts) {
+      if (a.currencyCode !== settings.defaultCurrencyCode || a.archived) continue;
+      for (const o of projectedForAccount(schedules, a.id, today, 30)) {
+        if (o.amountCents > 0) {
+          cin += o.amountCents;
+          nIn++;
+        } else {
+          cout -= o.amountCents;
+          nOut++;
+        }
+      }
+    }
+    return { cin, cout, nIn, nOut };
+  }, [accounts, schedules, today, settings.defaultCurrencyCode]);
+  const homeCur = currencyByCode[settings.defaultCurrencyCode];
+
   return (
     <div className="space-y-4 pb-20">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -33,6 +56,25 @@ export default function Schedules() {
           <Plus size={15} /> Add repeating
         </Button>
       </div>
+
+      {rows.length > 0 && (
+        <div className="grid grid-cols-2 gap-2 sm:max-w-md">
+          {[
+            { label: 'Coming in · 30 days', v: next30.cin, n: next30.nIn, Icon: ArrowDownLeft, tone: 'text-pos' },
+            { label: 'Going out · 30 days', v: next30.cout, n: next30.nOut, Icon: ArrowUpRight, tone: 'text-neg' },
+          ].map((x) => (
+            <Card key={x.label} className="p-3">
+              <p className="flex items-center gap-1 text-xs text-muted">
+                <x.Icon size={13} className={x.tone} /> {x.label}
+              </p>
+              <p className="num font-display text-xl font-bold leading-tight">{formatCents(x.v, homeCur)}</p>
+              <p className="text-xs text-muted">
+                {x.n} entr{x.n === 1 ? 'y' : 'ies'}
+              </p>
+            </Card>
+          ))}
+        </div>
+      )}
 
       <Card className="overflow-hidden">
         {rows.length === 0 ? (

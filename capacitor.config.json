@@ -1,6 +1,6 @@
 {
   "appId": "com.srushtipete06.cashbook",
-  "appName": "Cashbook",
+  "appName": "ArthaFlow",
   "webDir": "dist",
   "android": {
     "adjustMarginsForEdgeToEdge": "auto"

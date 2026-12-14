@@ -53,6 +53,17 @@ export function buildDemoBackup(today, settings) {
       scheduleOccurrenceDate: null,
       isFutureProjected: n > 0,
       splits: null,
+      paymentMode:
+        account.type === 'Cash'
+          ? 'Cash'
+          : account.type === 'Credit Card'
+            ? 'Card'
+            : /salary|rent|invest|emi|loan|transfer/i.test(category)
+              ? 'Net banking'
+              : account.type === 'Investment' || account.type === 'Liability'
+                ? null
+                : 'UPI',
+      gstRate: /dining|food|electronic|phone|subscri|stream|bill/i.test(category) && amountCents < 0 ? 18 : null,
       ...extra,
     };
     transactions.push(t);
@@ -214,6 +225,37 @@ export function buildDemoBackup(today, settings) {
     }
   }
 
+  // Monthly budgets and an udhaar khata with three people.
+  const budgets = [
+    { id: uid(), category: '', limitCents: 6000000, createdAt: new Date().toISOString() },
+    { id: uid(), category: 'Dining', limitCents: 800000, createdAt: new Date().toISOString() },
+    { id: uid(), category: 'Groceries', limitCents: 1200000, createdAt: new Date().toISOString() },
+    { id: uid(), category: 'Shopping', limitCents: 500000, createdAt: new Date().toISOString() },
+  ];
+  const person = (name, phone, notes = '') => ({ id: uid(), name, phone, notes, createdAt: new Date().toISOString() });
+  const rahul = person('Rahul Patil', '9876543210', 'College friend');
+  const kirana = person('Sharma Kirana Store', '9822012345', 'Monthly ration on credit');
+  const priya = person('Priya (sister)', '');
+  const k = (party, n, amountCents, notes, paymentMode = 'UPI') => ({
+    id: uid(),
+    partyId: party.id,
+    date: d(n),
+    amountCents,
+    notes,
+    paymentMode,
+    txId: null,
+    createdAt: new Date(Date.now() + n * 1000).toISOString(),
+  });
+  const khata = [
+    k(rahul, -40, 500000, 'Lent for bike repair'),
+    k(rahul, -12, -200000, 'Paid back part'),
+    k(rahul, -3, 85000, 'Movie + dinner, his share'),
+    k(kirana, -25, -320000, 'Ration on credit', 'Cash'),
+    k(kirana, -5, 320000, 'Cleared last month', 'Cash'),
+    k(kirana, -2, -145000, 'Atta, dal, oil', 'Cash'),
+    k(priya, -18, -1000000, 'Borrowed for laptop'),
+  ];
+
   return {
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
@@ -224,6 +266,9 @@ export function buildDemoBackup(today, settings) {
       schedules,
       currencies: BUILTIN_CURRENCIES,
       settings: { ...settings, showProjectedBalancesOnDashboard: true },
+      budgets,
+      parties: [rahul, kirana, priya],
+      khata,
     },
   };
 }

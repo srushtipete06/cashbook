@@ -1,5 +1,5 @@
 {
-  "name": "cashbook",
+  "name": "arthaflow",
   "private": true,
   "version": "1.0.0",
   "type": "module",
@@ -7,8 +7,12 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "android:init": "vite build && npx cap add android",
-    "android": "vite build && npx cap sync android && npx cap open android"
+    "android:init": "vite build && npx cap add android && node scripts/android-brand.mjs",
+    "android": "vite build && npx cap sync android && node scripts/android-brand.mjs && npx cap open android",
+    "android:run": "vite build && npx cap sync android && node scripts/android-brand.mjs && npx cap run android",
+    "android:icons": "npx --yes @capacitor/assets@3 generate --android --iconBackgroundColor \"#5b45c9\" --splashBackgroundColor \"#f6f4ff\" --splashBackgroundColorDark \"#151226\"",
+    "apk": "vite build && npx cap sync android && node scripts/android-brand.mjs && cd android && ./gradlew assembleDebug",
+    "apk:win": "vite build && npx cap sync android && node scripts/android-brand.mjs && cd android && gradlew.bat assembleDebug"
   },
   "dependencies": {
     "@capacitor/android": "^7.0.0",

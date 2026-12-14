@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { CalendarClock, Database, Plus, Repeat } from 'lucide-react';
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarClock, CircleCheck, ChevronRight, Database, HandCoins, Landmark, Plus, Repeat, Target, Wallet } from 'lucide-react';
 import { Button, Card, CategoryAvatar, EmptyState, SectionTitle, Select, Toggle, cx } from '../components/ui.jsx';
 import ProjectionChart from '../components/ProjectionChart.jsx';
 import { formatCents } from '../lib/money.js';
@@ -9,6 +9,9 @@ import { categoryLook } from '../lib/categories.js';
 import { saveSettings } from '../lib/store.js';
 import { navigate, openModal, useLedger } from '../lib/hooks.js';
 import { loadDemo } from '../lib/dataActions.js';
+import { budgetUsage, buildReport, khataBalances, khataTotals } from '../lib/reports.js';
+import { BudgetRow } from './Budgets.jsx';
+import Onboarding, { onboardingPending } from './Onboarding.jsx';
 
 /** Emoji + rupee-note colour for each kind of account. */
 export const TYPE_LOOK = {
@@ -45,7 +48,13 @@ function greeting() {
 }
 
 export default function Dashboard() {
-  const { accounts, balances, currencyByCode, settings, txIndex, schedules, today, transactions } = useLedger();
+  const { accounts: allAccounts, balances, currencyByCode, settings, txIndex, schedules, today, transactions, budgets, parties, khata } = useLedger();
+  const [showArchived, setShowArchived] = useState(false);
+  const [, rerender] = useState(0);
+  const onboarding = onboardingPending(); // stays on through the PIN step, after the first account exists
+  // Archived accounts ("closed books") stay out of totals and lists.
+  const accounts = useMemo(() => allAccounts.filter((a) => !a.archived), [allAccounts]);
+  const archived = allAccounts.filter((a) => a.archived);
   const [typeFilter, setTypeFilter] = useState('All');
   const [chartCurrency, setChartCurrency] = useState('');
 
@@ -131,6 +140,18 @@ export default function Dashboard() {
     return items.sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0)).slice(0, 8);
   }, [accounts, txIndex, schedules, today]);
 
+  const budgetRows = useMemo(() => {
+    const ids = new Set(accounts.filter((a) => a.currencyCode === settings.defaultCurrencyCode).map((a) => a.id));
+    return budgetUsage(budgets, transactions, ids, today).slice(0, 3);
+  }, [budgets, transactions, accounts, settings.defaultCurrencyCode, today]);
+  // This month's cash in and out, for the hero card.
+  const monthFlow = useMemo(() => {
+    const ids = new Set(accounts.filter((a) => a.currencyCode === heroCode).map((a) => a.id));
+    return buildReport(transactions, ids, `${today.slice(0, 7)}-01`, today);
+  }, [transactions, accounts, heroCode, today]);
+
+  const udhaar = useMemo(() => khataTotals(khataBalances(parties, khata)), [parties, khata]);
+
   const otherCurrencies = useMemo(() => {
     const map = new Map();
     for (const a of accounts) {
@@ -140,34 +161,37 @@ export default function Dashboard() {
     return [...map.entries()];
   }, [accounts, balances, heroCode]);
 
-  if (!accounts.length) {
+  if (!allAccounts.length || onboarding) {
     return (
-      <div className="mx-auto max-w-lg pt-6">
-        <div className="note-card rounded-3xl p-7">
-          <span className="note-watermark">₹</span>
-          <p className="relative font-display text-3xl font-semibold leading-tight">Know where every rupee goes.</p>
-          <p className="relative mt-2 max-w-xs text-sm text-white/85">
-            Add your bank account, cash or card, then note what you spend and receive. Everything stays on this phone.
-          </p>
-          <div className="relative mt-6 flex flex-wrap gap-2">
-            <button onClick={() => openModal('account')} className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-white px-4 text-sm font-semibold text-[#3d2d99]">
-              <Plus size={16} /> Add your first account
-            </button>
-            <button onClick={loadDemo} className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/50 px-4 text-sm font-semibold text-white hover:bg-white/10">
-              <Database size={15} /> Try with sample data
-            </button>
-          </div>
-        </div>
+      // Full screen, above the app's header and tabs, like the design.
+      <div className="fixed inset-0 z-40 overflow-y-auto bg-bg px-4 pb-[env(safe-area-inset-bottom)] pt-[calc(1rem+env(safe-area-inset-top))]">
+        <Onboarding onDone={() => rerender((n) => n + 1)} />
       </div>
     );
   }
 
   const quick = [
-    { emoji: '💸', label: 'Spent', hint: 'Add an expense', color: 'note-2000', onClick: () => openModal('transaction', { initialKind: 'withdrawal' }) },
-    { emoji: '💰', label: 'Received', hint: 'Add money in', color: 'note-20', onClick: () => openModal('transaction', { initialKind: 'deposit' }) },
-    { emoji: '🔁', label: 'Move money', hint: 'Between accounts', color: 'note-50', onClick: () => openModal('transfer', {}) },
-    { emoji: '📅', label: 'Repeat', hint: 'Rent, salary, SIP', color: 'note-200', onClick: () => openModal('schedule', {}) },
+    { Icon: ArrowDownLeft, label: 'Cash in', hint: 'Money received', tone: 'pos', onClick: () => openModal('transaction', { initialKind: 'deposit' }) },
+    { Icon: ArrowUpRight, label: 'Cash out', hint: 'Money spent', tone: 'neg', onClick: () => openModal('transaction', { initialKind: 'withdrawal' }) },
+    { Icon: ArrowLeftRight, label: 'Move', hint: 'Between accounts', tone: 'accent', onClick: () => openModal('transfer', {}) },
+    { Icon: HandCoins, label: 'Udhaar', hint: 'Lent or borrowed', tone: 'warn', onClick: () => navigate('/khata') },
   ];
+
+  // First-week checklist (design: "Home · first day"), until a few entries exist.
+  const checklist = [
+    { done: true, Icon: Landmark, color: 'note-50', title: 'Add your first account', sub: 'Done', onClick: null },
+    {
+      done: accounts.some((a) => a.type === 'Cash'),
+      Icon: Wallet,
+      color: 'note-20',
+      title: 'Add your cash wallet',
+      sub: 'Cash you carry',
+      onClick: () => openModal('account', { presetType: 'Cash' }),
+    },
+    { done: budgets.length > 0, Icon: Target, color: 'note-100', title: 'Set a monthly budget', sub: 'Get warned before you overspend', onClick: () => openModal('budget', { category: '' }) },
+    { done: schedules.length > 0, Icon: Repeat, color: 'note-200', title: 'Add rent or salary', sub: 'So your balance looks ahead', onClick: () => openModal('schedule', {}) },
+  ];
+  const showChecklist = transactions.length < 10 && checklist.some((c) => !c.done);
 
   const diff = spending.total - spending.lastTotal;
   const maxCat = spending.rows[0]?.[1] || 1;
@@ -201,6 +225,20 @@ export default function Dashboard() {
               <>✅ Your upcoming bills are covered for the next {settings.projectionWindowDays} days.</>
             )}
           </p>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            <div className="rounded-2xl bg-white/12 px-3 py-2.5">
+              <p className="flex items-center gap-1 text-xs text-white/85">
+                <ArrowDownLeft size={13} /> Cash in · {MONTHS[Number(today.slice(5, 7)) - 1].slice(0, 3)}
+              </p>
+              <p className="num font-display text-xl font-bold leading-tight">{formatCents(monthFlow.cashIn, heroCur)}</p>
+            </div>
+            <div className="rounded-2xl bg-white/12 px-3 py-2.5">
+              <p className="flex items-center gap-1 text-xs text-white/85">
+                <ArrowUpRight size={13} /> Cash out · {MONTHS[Number(today.slice(5, 7)) - 1].slice(0, 3)}
+              </p>
+              <p className="num font-display text-xl font-bold leading-tight">{formatCents(monthFlow.cashOut, heroCur)}</p>
+            </div>
+          </div>
           {(hero.hasOwe || hero.hasInvested || otherCurrencies.length > 0) && (
             <div className="mt-4 flex flex-wrap gap-x-6 gap-y-1 border-t border-white/20 pt-3 text-sm text-white/90">
               {hero.hasOwe && (
@@ -232,10 +270,10 @@ export default function Dashboard() {
             className="group flex flex-col items-center gap-1.5 rounded-2xl border border-line bg-surface px-1 py-3 text-center transition-transform active:scale-95 sm:flex-row sm:gap-3 sm:px-4 sm:text-left"
           >
             <span
-              className="flex h-11 w-11 items-center justify-center rounded-full text-xl transition-transform group-hover:-rotate-6"
-              style={{ background: `color-mix(in srgb, var(--${q.color}) 28%, transparent)` }}
+              className="flex h-11 w-11 items-center justify-center rounded-2xl transition-transform group-hover:-rotate-6"
+              style={{ background: `color-mix(in srgb, var(--c-${q.tone}) 14%, transparent)`, color: `var(--c-${q.tone})` }}
             >
-              {q.emoji}
+              <q.Icon size={21} strokeWidth={2.3} />
             </span>
             <span>
               <span className="block text-xs font-semibold sm:text-sm">{q.label}</span>
@@ -244,6 +282,33 @@ export default function Dashboard() {
           </button>
         ))}
       </section>
+
+      {showChecklist && (
+        <section aria-label="Getting started">
+          <SectionTitle right={<span className="num text-xs font-semibold text-muted">{checklist.filter((c) => c.done).length} of {checklist.length}</span>}>
+            Getting started
+          </SectionTitle>
+          <Card className="divide-y divide-line overflow-hidden">
+            {checklist.map((c) => (
+              <button
+                key={c.title}
+                disabled={c.done}
+                onClick={c.onClick || undefined}
+                className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-2 disabled:hover:bg-transparent"
+              >
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full" style={{ background: `color-mix(in srgb, var(--${c.color}) 24%, transparent)` }}>
+                  <c.Icon size={17} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className={cx('block text-sm font-semibold', c.done && 'text-muted line-through')}>{c.title}</span>
+                  <span className="block text-xs text-muted">{c.done ? 'Done' : c.sub}</span>
+                </span>
+                {c.done ? <CircleCheck size={20} className="text-pos" /> : <ChevronRight size={18} className="text-muted" />}
+              </button>
+            ))}
+          </Card>
+        </section>
+      )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         {/* Accounts */}
@@ -308,6 +373,28 @@ export default function Dashboard() {
               );
             })}
           </div>
+          {archived.length > 0 && (
+            <div className="mt-3">
+              <button className="text-xs font-medium text-muted hover:text-fg" onClick={() => setShowArchived((v) => !v)}>
+                📦 Archived ({archived.length}) {showArchived ? '▴' : '▾'}
+              </button>
+              {showArchived && (
+                <div className="mt-2 space-y-1.5">
+                  {archived.map((a) => (
+                    <button
+                      key={a.id}
+                      onClick={() => navigate(`/account/${a.id}`)}
+                      className="flex w-full items-center gap-3 rounded-xl border border-dashed border-line bg-surface px-3 py-2 text-left text-sm opacity-80 hover:opacity-100"
+                    >
+                      <TypeBadge type={a.type} size="sm" />
+                      <span className="min-w-0 flex-1 truncate">{a.name}</span>
+                      <span className="num text-xs text-muted">{formatCents(balances[a.id]?.current || 0, currencyByCode[a.currencyCode])}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
           <div className="mt-3">
             <Toggle
               checked={settings.showProjectedBalancesOnDashboard}
@@ -350,6 +437,56 @@ export default function Dashboard() {
             )}
             {spending.more > 0 && <p className="mt-3 text-xs text-muted">+ {spending.more} smaller categories</p>}
           </Card>
+        </section>
+      </div>
+
+      {/* Budgets and udhaar */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <section className="min-w-0">
+          <SectionTitle
+            right={
+              <Button size="sm" variant="ghost" onClick={() => navigate('/budgets')}>
+                {budgets.length ? 'All budgets' : 'Set one'}
+              </Button>
+            }
+          >
+            Budgets this month
+          </SectionTitle>
+          <Card className="divide-y divide-line overflow-hidden">
+            {budgetRows.length ? (
+              budgetRows.map((u) => <BudgetRow key={u.budget.id} u={u} currency={heroCur} isCurrent compact />)
+            ) : (
+              <button onClick={() => openModal('budget', { category: '' })} className="flex w-full items-center gap-3 p-4 text-left text-sm hover:bg-surface-2">
+                <span className="text-2xl" aria-hidden="true">🎯</span>
+                <span>
+                  <span className="block font-semibold">Set a monthly spending limit</span>
+                  <span className="block text-xs text-muted">Get a warning at 80% and when you go over.</span>
+                </span>
+              </button>
+            )}
+          </Card>
+        </section>
+        <section className="min-w-0">
+          <SectionTitle
+            right={
+              <Button size="sm" variant="ghost" onClick={() => navigate('/khata')}>
+                Open khata
+              </Button>
+            }
+          >
+            Udhaar
+          </SectionTitle>
+          <button onClick={() => navigate('/khata')} className="grid w-full grid-cols-2 gap-2 text-left">
+            <Card className="p-3">
+              <span className="block text-xs text-muted">You will get</span>
+              <span className="num block font-display text-xl font-semibold text-pos">{formatCents(udhaar.get, heroCur)}</span>
+            </Card>
+            <Card className="p-3">
+              <span className="block text-xs text-muted">You will give</span>
+              <span className="num block font-display text-xl font-semibold text-neg">{formatCents(udhaar.give, heroCur)}</span>
+            </Card>
+          </button>
+          {parties.length === 0 && <p className="mt-2 text-xs text-muted">Track money lent to friends and shops, and send WhatsApp reminders.</p>}
         </section>
       </div>
 

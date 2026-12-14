@@ -1,14 +1,17 @@
 // Minimal promise wrapper over IndexedDB. Every multi-record write happens in ONE
 // transaction, so it either fully commits or fully rolls back.
 
-const DB_NAME = 'cashbook';
-const DB_VERSION = 1;
+const DB_NAME = 'cashbook'; // kept from the old name so existing data keeps loading
+const DB_VERSION = 2; // v2 adds budgets, parties and khata (udhaar) entries
 export const STORES = {
   accounts: 'id',
   transactions: 'id',
   schedules: 'id',
   currencies: 'code',
   meta: 'key',
+  budgets: 'id',
+  parties: 'id',
+  khata: 'id',
 };
 
 let dbPromise = null;
@@ -37,6 +40,7 @@ export function openDB() {
             store.createIndex('accountId', 'accountId');
             store.createIndex('scheduleId', 'scheduleId');
           }
+          if (name === 'khata') store.createIndex('partyId', 'partyId');
         }
       }
     };

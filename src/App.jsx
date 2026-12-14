@@ -1,9 +1,16 @@
-import { useEffect, useRef } from 'react';
-import { House, Plus, Repeat, Settings as SettingsIcon } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ChartColumn, Ellipsis as MoreHorizontal, HandCoins, House, Plus, Repeat, Settings as SettingsIcon, Target } from 'lucide-react';
 import Dashboard, { TypeBadge } from './views/Dashboard.jsx';
 import Register from './views/Register.jsx';
 import Schedules from './views/Schedules.jsx';
 import Settings from './views/Settings.jsx';
+import Reports from './views/Reports.jsx';
+import Budgets from './views/Budgets.jsx';
+import Khata from './views/Khata.jsx';
+import BudgetModal from './components/BudgetModal.jsx';
+import { KhataEntryModal, PartyModal } from './components/KhataModals.jsx';
+import { LockScreen, PinSetupModal } from './components/Lock.jsx';
+import { BudgetAlertModal } from './components/TransactionModal.jsx';
 import TransactionModal from './components/TransactionModal.jsx';
 import TransferModal from './components/TransferModal.jsx';
 import AccountModal from './components/AccountModal.jsx';
@@ -24,6 +31,11 @@ const MODALS = {
   occurrence: OccurrenceModal,
   importCsv: ImportCsvModal,
   password: PasswordModal,
+  budget: BudgetModal,
+  party: PartyModal,
+  khataEntry: KhataEntryModal,
+  pin: PinSetupModal,
+  budgetAlert: BudgetAlertModal,
 };
 
 function ModalHost() {
@@ -51,6 +63,9 @@ function useShortcuts(route) {
         pendingG.current = 0;
         if (k === 'd' || k === 'D') return navigate('/');
         if (k === 's' || k === 'S') return navigate('/schedules');
+        if (k === 'r' || k === 'R') return navigate('/reports');
+        if (k === 'b' || k === 'B') return navigate('/budgets');
+        if (k === 'k' || k === 'K') return navigate('/khata');
       }
       const state = getState();
       const currentAccount = route.view === 'account' ? route.id : undefined;
@@ -109,11 +124,20 @@ function Sidebar({ route }) {
     <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-line bg-surface lg:flex">
       <div className="flex h-14 items-center gap-2 border-b border-line px-4">
         <img src="/icon.svg" alt="" className="h-7 w-7" />
-        <span className="font-display text-xl font-semibold">Cashbook</span>
+        <span className="font-display text-xl font-semibold">ArthaFlow</span>
       </div>
       <nav className="space-y-0.5 p-2">
         <button className={item(route.view === 'dashboard')} onClick={() => navigate('/')}>
           <House size={15} /> Home
+        </button>
+        <button className={item(route.view === 'reports')} onClick={() => navigate('/reports')}>
+          <ChartColumn size={15} /> Reports
+        </button>
+        <button className={item(route.view === 'budgets')} onClick={() => navigate('/budgets')}>
+          <Target size={15} /> Budgets
+        </button>
+        <button className={item(route.view === 'khata')} onClick={() => navigate('/khata')}>
+          <HandCoins size={15} /> Udhaar khata
         </button>
         <button className={item(route.view === 'schedules')} onClick={() => navigate('/schedules')}>
           <Repeat size={15} /> Repeating
@@ -129,7 +153,7 @@ function Sidebar({ route }) {
         </button>
       </div>
       <div className="scrollbar-thin flex-1 space-y-0.5 overflow-y-auto p-2 pt-0">
-        {accounts.map((a) => {
+        {accounts.filter((a) => !a.archived).map((a) => {
           const b = balances[a.id];
           const active = route.view === 'account' && route.id === a.id;
           return (
@@ -151,29 +175,32 @@ function Sidebar({ route }) {
 
 function MobileNav({ route }) {
   const { accounts } = useLedger();
-  const tab = (active) => cx('flex flex-1 flex-col items-center justify-center gap-0.5 text-[10px] font-medium', active ? 'text-accent' : 'text-muted');
+  // Design: the active tab's icon sits in a soft accent pill.
+  const Tab = ({ active, onClick, Icon, label }) => (
+    <button className={cx('flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px]', active ? 'font-semibold text-accent' : 'font-medium text-muted')} onClick={onClick} aria-current={active ? 'page' : undefined}>
+      <span className={cx('flex rounded-full px-3.5 py-0.5 transition-colors', active && 'bg-accent/12')}>
+        <Icon size={19} />
+      </span>
+      {label}
+    </button>
+  );
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-30 flex h-[calc(3.5rem+env(safe-area-inset-bottom))] border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
-      <button className={tab(route.view === 'dashboard' || route.view === 'account')} onClick={() => navigate('/')}>
-        <House size={18} /> Home
-      </button>
-      <button className={tab(route.view === 'schedules')} onClick={() => navigate('/schedules')}>
-        <Repeat size={18} /> Repeating
-      </button>
+    <nav className="fixed inset-x-0 bottom-0 z-30 flex h-[calc(3.75rem+env(safe-area-inset-bottom))] border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+      <Tab active={route.view === 'dashboard' || route.view === 'account'} onClick={() => navigate('/')} Icon={House} label="Home" />
+      <Tab active={route.view === 'reports' || route.view === 'budgets'} onClick={() => navigate('/reports')} Icon={ChartColumn} label="Reports" />
       <button
         className="flex flex-1 items-center justify-center"
         onClick={() =>
           accounts.length ? openModal('transaction', { accountId: route.view === 'account' ? route.id : undefined }) : openModal('account')
         }
-        aria-label="New transaction"
+        aria-label="New entry"
       >
-        <span className="flex h-12 w-12 -translate-y-3 items-center justify-center rounded-full bg-accent text-accent-fg shadow-lg ring-4 ring-bg">
-          <Plus size={20} />
+        <span className="flex h-14 w-14 -translate-y-3.5 items-center justify-center rounded-full bg-accent text-accent-fg shadow-[0_8px_20px_rgba(91,69,201,.35)] ring-4 ring-bg">
+          <Plus size={24} strokeWidth={2.4} />
         </span>
       </button>
-      <button className={tab(route.view === 'settings')} onClick={() => navigate('/settings')}>
-        <SettingsIcon size={18} /> Settings
-      </button>
+      <Tab active={route.view === 'khata'} onClick={() => navigate('/khata')} Icon={HandCoins} label="Khata" />
+      <Tab active={route.view === 'settings' || route.view === 'schedules'} onClick={() => navigate('/settings')} Icon={MoreHorizontal} label="More" />
     </nav>
   );
 }
@@ -183,16 +210,21 @@ function MobileHeader({ route }) {
   return (
     <header className="sticky top-0 z-20 flex h-[calc(3rem+env(safe-area-inset-top))] items-center pt-[env(safe-area-inset-top)] gap-2 border-b border-line bg-surface/95 px-3 backdrop-blur lg:hidden">
       <img src="/icon.svg" alt="" className="h-6 w-6" />
-      <span className="font-display text-lg font-semibold">Cashbook</span>
+      <span className="font-display text-lg font-semibold">ArthaFlow</span>
       {accounts.length > 0 && (
         <select
           aria-label="Jump to account"
           className="ml-auto h-8 max-w-[55%] rounded-md border border-line bg-surface-2 px-2 text-xs"
-          value={route.view === 'account' ? route.id : ''}
-          onChange={(e) => navigate(e.target.value ? `/account/${e.target.value}` : '/')}
+          value={route.view === 'account' ? route.id : route.view === 'budgets' || route.view === 'schedules' ? route.view : ''}
+          onChange={(e) => {
+            const v = e.target.value;
+            navigate(v === 'budgets' || v === 'schedules' ? `/${v}` : v ? `/account/${v}` : '/');
+          }}
         >
           <option value="">Home</option>
-          {accounts.map((a) => (
+          <option value="budgets">🎯 Budgets</option>
+          <option value="schedules">🔁 Repeating</option>
+          {accounts.filter((a) => !a.archived || (route.view === 'account' && route.id === a.id)).map((a) => (
             <option key={a.id} value={a.id}>
               {a.name}
             </option>
@@ -203,8 +235,36 @@ function MobileHeader({ route }) {
   );
 }
 
+/** Lock on start when a PIN is set, and again after the app has been in the background for a while. */
+function useAppLock(lock, status, minutes) {
+  const [locked, setLocked] = useState(false);
+  const started = useRef(false);
+  useEffect(() => {
+    if (status !== 'ready' || started.current) return;
+    started.current = true;
+    if (lock) setLocked(true);
+  }, [status, lock]);
+  useEffect(() => {
+    if (!lock) {
+      setLocked(false);
+      return;
+    }
+    let hiddenAt = 0;
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') hiddenAt = Date.now();
+      else if (hiddenAt && Date.now() - hiddenAt >= minutes * 60000) setLocked(true);
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [lock, minutes]);
+  // Covers the first render after loading, before the effect above has run.
+  const pending = status === 'ready' && Boolean(lock) && !started.current;
+  return [locked || pending, () => setLocked(false)];
+}
+
 export default function App() {
-  const { status, settings } = useLedger();
+  const { status, settings, lock } = useLedger();
+  const [locked, unlock] = useAppLock(lock, status, settings.lockAfterMinutes);
   const route = useRoute();
   useApplyTheme(settings.theme);
   useShortcuts(route);
@@ -217,11 +277,15 @@ export default function App() {
   if (status === 'loading') {
     return <div className="flex h-full items-center justify-center text-sm text-muted">Opening your ledger…</div>;
   }
+  if (locked) return <LockScreen pinLength={lock?.length || 4} onUnlock={unlock} />;
 
   let view;
   if (route.view === 'account') view = <Register accountId={route.id} />;
   else if (route.view === 'schedules') view = <Schedules />;
   else if (route.view === 'settings') view = <Settings />;
+  else if (route.view === 'reports') view = <Reports />;
+  else if (route.view === 'budgets') view = <Budgets />;
+  else if (route.view === 'khata') view = <Khata id={route.id} />;
   else view = <Dashboard />;
 
   return (

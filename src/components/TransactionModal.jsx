@@ -1,11 +1,108 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeftRight, Link2, Plus, Repeat, Split, Trash2 } from 'lucide-react';
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Link2, OctagonAlert, Plus, Repeat, Split, Trash2 } from 'lucide-react';
 import { Button, Field, Input, Modal, Select, Textarea, confirmDialog, cx } from './ui.jsx';
 import { STARTER_RECEIVED, STARTER_SPENT, categoryLook } from '../lib/categories.js';
 import { centsToPlain, formatCents, parseToCents } from '../lib/money.js';
 import { STATUSES } from '../lib/ledger.js';
 import { deleteTransactions, getState, pushToast, saveTransaction } from '../lib/store.js';
-import { closeModal, openModal, useLedger } from '../lib/hooks.js';
+import { closeModal, navigate, openModal, useLedger } from '../lib/hooks.js';
+import { GST_QUICK_RATES, MODE_LOOK, PAYMENT_MODES, amountInWords, defaultModeFor, evalAmount, gstPortion, isExpression } from '../lib/india.js';
+import { budgetCrossings, budgetUsage } from '../lib/reports.js';
+
+/** The current local time as HH:MM. */
+export function nowHM() {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+/** Read the amount box: a plain number, or a sum like "250+120*2". */
+export function readAmount(text, decimals) {
+  return isExpression(text) ? evalAmount(text, decimals) : parseToCents(text, decimals);
+}
+
+/** Calculator keys under an amount box (the Android number pad has no + or ×). */
+export function CalcKeys({ value, onChange, decimals }) {
+  const add = (op) => onChange(String(value || '').replace(/[+\-*/×÷]\s*$/, '') + op);
+  const result = isExpression(value) ? evalAmount(value, decimals) : null;
+  return (
+    <div className="mt-1.5 flex gap-1">
+      {['+', '−', '×', '÷'].map((k) => (
+        <button
+          key={k}
+          type="button"
+          onClick={() => add(k === '−' ? '-' : k === '×' ? '*' : k === '÷' ? '/' : '+')}
+          className="h-7 flex-1 rounded-md border border-line bg-surface-2 text-sm font-semibold text-muted hover:text-fg"
+          aria-label={`Calculator ${k}`}
+        >
+          {k}
+        </button>
+      ))}
+      <button
+        type="button"
+        disabled={result === null}
+        onClick={() => onChange(centsToPlain(Math.abs(result), decimals))}
+        className="h-7 flex-1 rounded-md border border-line bg-surface-2 text-sm font-semibold text-accent disabled:opacity-40"
+        aria-label="Calculate"
+      >
+        =
+      </button>
+    </div>
+  );
+}
+
+/** Budget warnings after an expense is saved. */
+export function alertBudgets(before, { dialog = false } = {}) {
+  const s = getState();
+  if (!s.settings.budgetAlerts || !s.budgets.length) return;
+  const ids = new Set(s.accounts.filter((a) => a.currencyCode === s.settings.defaultCurrencyCode).map((a) => a.id));
+  const after = budgetUsage(s.budgets, s.transactions, ids, s.today);
+  const cur = s.currencies.find((c) => c.code === s.settings.defaultCurrencyCode);
+  const crossings = budgetCrossings(before, after);
+  const over = crossings.find((c) => c.crossed === 'over');
+  if (dialog && over) {
+    // Design: going over a budget gets a proper warning, not just a passing message.
+    openModal('budgetAlert', { usage: over, currency: cur });
+    return;
+  }
+  for (const c of crossings) {
+    const name = c.budget.category || 'Your monthly budget';
+    if (c.crossed === 'over') pushToast(`🚨 ${name} is over budget by ${formatCents(-c.left, cur)} this month.`, 'error');
+    else pushToast(`⚠️ ${name} has used ${c.pct}% of its budget. ${formatCents(c.left, cur)} left.`, 'info');
+  }
+}
+
+export function budgetSnapshot() {
+  const s = getState();
+  if (!s.budgets.length) return [];
+  const ids = new Set(s.accounts.filter((a) => a.currencyCode === s.settings.defaultCurrencyCode).map((a) => a.id));
+  return budgetUsage(s.budgets, s.transactions, ids, s.today);
+}
+
+export function ModePicker({ value, onChange }) {
+  return (
+    <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Paid by">
+      {PAYMENT_MODES.map((m) => {
+        const active = value === m;
+        return (
+          <button
+            key={m}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => onChange(active ? null : m)}
+            className={cx(
+              'inline-flex h-8 items-center gap-1 rounded-full border px-2.5 text-xs font-medium transition-colors',
+              active ? 'animate-pop border-transparent text-fg' : 'border-line text-muted hover:text-fg'
+            )}
+            style={active ? { background: `color-mix(in srgb, var(--${MODE_LOOK[m].color}) 32%, transparent)` } : undefined}
+          >
+            <span aria-hidden="true">{MODE_LOOK[m].emoji}</span> {m}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 /** Ask how to delete, handling linked transfers. Returns true when something was deleted. */
 export async function confirmDeleteTransaction(tx) {
@@ -59,6 +156,7 @@ export default function TransactionModal({ accountId, tx, initialKind }) {
   const [kind, setKind] = useState(tx ? (tx.amountCents > 0 ? 'deposit' : 'withdrawal') : initialKind || 'withdrawal');
   const [amount, setAmount] = useState(tx ? centsToPlain(Math.abs(tx.amountCents), dec) : '');
   const [date, setDate] = useState(tx?.date || today);
+  const [time, setTime] = useState(tx ? tx.time || '' : nowHM());
   const [payee, setPayee] = useState(tx?.payee || '');
   const [category, setCategory] = useState(tx?.category === 'Split' ? '' : tx?.category || '');
   const [notes, setNotes] = useState(tx?.notes || '');
@@ -77,6 +175,9 @@ export default function TransactionModal({ accountId, tx, initialKind }) {
         ]
   );
   const [errors, setErrors] = useState({});
+  const [paymentMode, setPaymentMode] = useState(tx ? tx.paymentMode || null : defaultModeFor(account?.type));
+  const [gstOn, setGstOn] = useState(Boolean(tx?.gstRate));
+  const [gstRate, setGstRate] = useState(tx?.gstRate ? String(tx.gstRate) : '18');
 
   const linkedInfo = useMemo(() => {
     if (!isTransfer) return null;
@@ -101,8 +202,8 @@ export default function TransactionModal({ accountId, tx, initialKind }) {
     }
   };
 
-  const submit = (e) => {
-    e?.preventDefault();
+  const submit = (e, { andNew = false } = {}) => {
+    e?.preventDefault?.();
     const errs = {};
     if (!account) errs.account = 'Choose an account.';
     if (!date) errs.date = 'Choose a date.';
@@ -117,14 +218,17 @@ export default function TransactionModal({ accountId, tx, initialKind }) {
         amountCents = splitList.reduce((a, s) => a + s.amountCents, 0);
       }
     } else {
-      const parsed = parseToCents(amount, dec);
+      const parsed = readAmount(amount, dec);
       if (parsed === null) errs.amount = 'Enter a valid amount.';
       else amountCents = sign * Math.abs(parsed);
     }
     if (amountCents === 0 && !errs.amount && !errs.splits) errs.amount = 'Amount cannot be zero.';
+    const rate = gstOn && !isTransfer ? Number(gstRate) : null;
+    if (gstOn && !isTransfer && !(rate > 0 && rate <= 100)) errs.gst = 'Enter a GST rate between 0 and 100.';
     setErrors(errs);
     if (Object.keys(errs).length) return;
 
+    const before = amountCents < 0 ? budgetSnapshot() : null;
     saveTransaction({
       id: tx?.id,
       accountId: account.id,
@@ -135,9 +239,27 @@ export default function TransactionModal({ accountId, tx, initialKind }) {
       amountCents,
       status,
       splits: splitList,
+      paymentMode,
+      gstRate: rate,
+      time,
     });
     pushToast(isEdit ? (isTransfer ? 'Updated in both accounts.' : 'Saved.') : kind === 'deposit' ? 'Money added 💰' : 'Expense added 💸', 'success');
+    if (andNew) {
+      if (before) alertBudgets(before);
+      // Keep the account, type, date and payment mode; clear the rest for the next entry.
+      setAmount('');
+      setPayee('');
+      setCategory('');
+      setNotes('');
+      setTime(nowHM());
+      setSplitMode(false);
+      setGstOn(false);
+      setErrors({});
+      setTimeout(() => document.querySelector('.modal-body [data-autofocus]')?.focus(), 0);
+      return;
+    }
     closeModal();
+    if (before) alertBudgets(before, { dialog: true });
   };
 
   const remove = async () => {
@@ -148,7 +270,7 @@ export default function TransactionModal({ accountId, tx, initialKind }) {
 
   return (
     <Modal
-      title={isEdit ? (isTransfer ? 'Edit money moved' : 'Edit entry') : kind === 'deposit' ? 'Add money received' : 'Add an expense'}
+      title={isEdit ? (isTransfer ? 'Edit money moved' : 'Edit entry') : 'Add entry'}
       onClose={closeModal}
       footer={
         <>
@@ -167,11 +289,17 @@ export default function TransactionModal({ accountId, tx, initialKind }) {
             </Button>
           )}
           <div className="ml-auto flex gap-2">
-            <Button variant="ghost" onClick={closeModal}>
-              Cancel
-            </Button>
+            {isEdit ? (
+              <Button variant="ghost" onClick={closeModal}>
+                Cancel
+              </Button>
+            ) : (
+              <Button onClick={() => submit(null, { andNew: true })} title="Save and start another entry">
+                Save &amp; new
+              </Button>
+            )}
             <Button variant="primary" onClick={submit}>
-              {isEdit ? 'Save' : kind === 'deposit' ? 'Add money' : 'Add expense'}
+              {isEdit ? 'Save' : kind === 'deposit' ? 'Save cash in' : 'Save expense'}
             </Button>
           </div>
         </>
@@ -193,10 +321,11 @@ export default function TransactionModal({ accountId, tx, initialKind }) {
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Type">
+        {/* Design: a segmented Cash In / Cash Out switch */}
+        <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-surface-2 p-1" role="radiogroup" aria-label="Type">
           {[
-            { value: 'withdrawal', label: 'Spent', emoji: '💸', tone: 'neg' },
-            { value: 'deposit', label: 'Received', emoji: '💰', tone: 'pos' },
+            { value: 'deposit', label: 'Cash In', Icon: ArrowDownLeft, on: 'bg-pos text-white' },
+            { value: 'withdrawal', label: 'Cash Out', Icon: ArrowUpRight, on: 'bg-neg text-white' },
           ].map((o) => (
             <button
               key={o.value}
@@ -205,15 +334,11 @@ export default function TransactionModal({ accountId, tx, initialKind }) {
               aria-checked={kind === o.value}
               onClick={() => setKind(o.value)}
               className={cx(
-                'flex h-11 items-center justify-center gap-2 rounded-xl border text-sm font-semibold transition-colors',
-                kind === o.value
-                  ? o.tone === 'neg'
-                    ? 'border-neg bg-neg/10 text-neg'
-                    : 'border-pos bg-pos/10 text-pos'
-                  : 'border-line text-muted hover:text-fg'
+                'flex h-10 items-center justify-center gap-1.5 rounded-xl text-sm font-bold transition-colors',
+                kind === o.value ? o.on : 'text-muted hover:text-fg'
               )}
             >
-              <span aria-hidden="true">{o.emoji}</span> {o.label}
+              <o.Icon size={16} strokeWidth={2.4} /> {o.label}
             </button>
           ))}
         </div>
@@ -228,10 +353,15 @@ export default function TransactionModal({ accountId, tx, initialKind }) {
                   inputMode="decimal"
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
+                  onBlur={() => {
+                    const v = isExpression(amount) ? evalAmount(amount, dec) : null;
+                    if (v !== null) setAmount(centsToPlain(Math.abs(v), dec));
+                  }}
                   placeholder="0"
                   className={cx('num h-12 pl-9 text-right font-display text-2xl font-semibold', kind === 'withdrawal' ? 'text-neg' : 'text-pos')}
                 />
               </div>
+              <CalcKeys value={amount} onChange={setAmount} decimals={dec} />
             </Field>
           ) : (
             <Field label="Total (from splits)">
@@ -242,8 +372,25 @@ export default function TransactionModal({ accountId, tx, initialKind }) {
           )}
           <Field label="When?" error={errors.date}>
             <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} required className="h-12" />
+            <Input type="time" value={time} onChange={(e) => setTime(e.target.value)} className="mt-1.5 h-7 text-xs" aria-label="Time" />
           </Field>
         </div>
+
+        {(() => {
+          const cents = !splitMode || isTransfer ? readAmount(amount, dec) : splitTotal;
+          if (!cents) return null;
+          const words = amountInWords(Math.abs(cents), currency);
+          return (
+            <p className="-mt-1 text-xs text-muted">
+              {isExpression(amount) && <strong className="num mr-1 text-fg">= {formatCents(Math.abs(cents), currency)}</strong>}
+              {words && <span className="italic">{words}</span>}
+            </p>
+          );
+        })()}
+
+        <Field label={kind === 'deposit' ? 'Received by' : 'Paid by'}>
+          <ModePicker value={paymentMode} onChange={setPaymentMode} />
+        </Field>
 
         <Field label={kind === 'deposit' ? 'From whom?' : 'Paid to'}>
           <Input
@@ -361,6 +508,52 @@ export default function TransactionModal({ accountId, tx, initialKind }) {
           </Field>
         </div>
 
+        {!isTransfer && (
+          <div className="rounded-xl border border-line px-3 py-2">
+            <label className="flex cursor-pointer items-center gap-2 text-sm">
+              <input type="checkbox" checked={gstOn} onChange={(e) => setGstOn(e.target.checked)} className="h-4 w-4 accent-[var(--c-accent)]" />
+              <span className="font-medium">GST included</span>
+              <span className="text-xs text-muted">for bills and business expenses</span>
+            </label>
+            {gstOn && (
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                {GST_QUICK_RATES.map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setGstRate(String(r))}
+                    className={cx(
+                      'h-7 rounded-full border px-2.5 text-xs font-semibold',
+                      Number(gstRate) === r ? 'border-accent bg-accent text-accent-fg' : 'border-line text-muted hover:text-fg'
+                    )}
+                  >
+                    {r}%
+                  </button>
+                ))}
+                <Input
+                  value={gstRate}
+                  onChange={(e) => setGstRate(e.target.value.replace(/[^\d.]/g, ''))}
+                  inputMode="decimal"
+                  className="num h-7 w-16 text-right text-xs"
+                  aria-label="GST rate percent"
+                />
+                <span className="text-xs text-muted">%</span>
+                {(() => {
+                  const cents = !splitMode ? readAmount(amount, dec) : splitTotal;
+                  const g = cents ? gstPortion(Math.abs(cents), Number(gstRate)) : 0;
+                  return g ? (
+                    <span className="ml-auto text-xs">
+                      GST <strong className="num">{formatCents(g, currency)}</strong> · before tax{' '}
+                      <span className="num">{formatCents(Math.abs(cents) - g, currency)}</span>
+                    </span>
+                  ) : null;
+                })()}
+              </div>
+            )}
+            {errors.gst && <p className="mt-1 text-xs text-neg">{errors.gst}</p>}
+          </div>
+        )}
+
         <Field label="Notes">
           <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} placeholder="Optional" />
         </Field>
@@ -369,6 +562,56 @@ export default function TransactionModal({ accountId, tx, initialKind }) {
         </p>
         <button type="submit" className="hidden" />
       </form>
+    </Modal>
+  );
+}
+
+/** The over-budget warning from the design. */
+export function BudgetAlertModal({ usage, currency }) {
+  const name = usage.budget.category || 'Your monthly spending';
+  const s = getState();
+  const dim = new Date(Number(s.today.slice(0, 4)), Number(s.today.slice(5, 7)), 0).getDate();
+  const daysLeft = dim - Number(s.today.slice(8, 10));
+  return (
+    <Modal title="Budget warning" onClose={closeModal} width="max-w-sm">
+      <div className="space-y-4 text-center">
+        <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-neg/12 text-neg">
+          <OctagonAlert size={28} />
+        </span>
+        <div>
+          <p className="font-display text-2xl font-bold leading-tight">{name} is over budget</p>
+          <p className="mt-1.5 text-sm leading-relaxed text-muted">
+            This month is now at <strong className="num text-fg">{formatCents(usage.spent, currency)}</strong> of{' '}
+            <span className="num">{formatCents(usage.budget.limitCents, currency)}</span>. That is{' '}
+            <strong className="num text-neg">{formatCents(-usage.left, currency)} over</strong>
+            {daysLeft > 0 ? `, with ${daysLeft} day${daysLeft === 1 ? '' : 's'} to go.` : '.'}
+          </p>
+        </div>
+        <div>
+          <div className="h-2.5 overflow-hidden rounded-full bg-surface-2">
+            <div className="h-full w-full rounded-full bg-neg" />
+          </div>
+          <div className="num mt-1 flex justify-between text-xs text-muted">
+            <span>{formatCents(0, currency)}</span>
+            <span className="font-bold text-neg">{usage.pct}%</span>
+            <span>{formatCents(usage.budget.limitCents, currency)}</span>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <Button
+            onClick={() => {
+              closeModal();
+              navigate('/budgets');
+            }}
+          >
+            See budgets
+          </Button>
+          <Button variant="primary" onClick={closeModal}>
+            OK, got it
+          </Button>
+        </div>
+        <p className="text-xs text-muted">Turn these off in Budgets › Warn me.</p>
+      </div>
     </Modal>
   );
 }

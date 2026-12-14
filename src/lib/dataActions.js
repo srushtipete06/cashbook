@@ -20,7 +20,7 @@ export async function loadDemo() {
   }
   try {
     await restoreFromBackup(buildDemoBackup(s.today, s.settings));
-    pushToast('Demo data loaded: 7 accounts, transfers, splits and schedules.', 'success');
+    pushToast('Demo data loaded: 7 accounts, budgets, udhaar khata, transfers, splits and schedules.', 'success');
     navigate('/');
   } catch (err) {
     pushToast('Could not load demo data: ' + err.message, 'error');
@@ -33,7 +33,7 @@ function stamp() {
 
 export function exportJsonBackup() {
   const json = JSON.stringify(buildBackup(getState()), null, 2);
-  downloadText(`cashbook-backup-${stamp()}.json`, json, 'application/json');
+  downloadText(`arthaflow-backup-${stamp()}.json`, json, 'application/json');
   pushToast('Backup downloaded.', 'success');
 }
 
@@ -44,7 +44,7 @@ export function exportEncryptedBackup() {
     description: 'Your data is encrypted in this browser with AES-GCM (key derived from your password with PBKDF2) before the file is saved.',
     onSubmit: async (password) => {
       const envelope = await encryptText(JSON.stringify(buildBackup(getState())), password);
-      downloadText(`cashbook-backup-${stamp()}.cashflow.enc`, envelope, 'application/octet-stream');
+      downloadText(`arthaflow-backup-${stamp()}.cashflow.enc`, envelope, 'application/octet-stream');
       pushToast('Encrypted backup downloaded.', 'success');
     },
   });
@@ -55,7 +55,7 @@ async function confirmAndRestore(obj) {
   const when = obj.exportedAt ? new Date(obj.exportedAt).toLocaleString() : 'an unknown date';
   const ok = await confirmDialog({
     title: 'Replace all data with this backup?',
-    message: `Backup from ${when}: ${clean.accounts.length} accounts, ${clean.transactions.length} transactions, ${clean.schedules.length} schedules. Everything currently in this browser will be replaced.`,
+    message: `Backup from ${when}: ${clean.accounts.length} accounts, ${clean.transactions.length} transactions, ${clean.schedules.length} schedules, ${clean.budgets.length} budgets, ${clean.parties.length} khata contacts. Everything currently in this browser will be replaced.`,
     confirmLabel: 'Restore backup',
     danger: true,
   });
@@ -76,7 +76,7 @@ export async function restoreFromFile(file) {
   try {
     obj = JSON.parse(text);
   } catch {
-    throw new Error('This file is not a Cashbook backup (it is not valid JSON).');
+    throw new Error('This file is not an ArthaFlow backup (it is not valid JSON).');
   }
   if (isEncryptedEnvelope(obj)) {
     openModal('password', {

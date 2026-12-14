@@ -3,14 +3,14 @@ import { Trash2 } from 'lucide-react';
 import { Button, Field, Input, Modal, Select, Toggle, confirmDialog } from './ui.jsx';
 import { centsToPlain, parseToCents } from '../lib/money.js';
 import { ACCOUNT_TYPES } from '../lib/ledger.js';
-import { deleteAccount, pushToast, saveAccount } from '../lib/store.js';
+import { deleteAccount, pushToast, saveAccount, setAccountArchived } from '../lib/store.js';
 import { closeModal, navigate, useLedger } from '../lib/hooks.js';
 
-export default function AccountModal({ account }) {
+export default function AccountModal({ account, presetType }) {
   const { currencies, currencyByCode, settings, txIndex, schedules } = useLedger();
   const isEdit = Boolean(account);
   const [name, setName] = useState(account?.name || '');
-  const [type, setType] = useState(account?.type || 'Checking');
+  const [type, setType] = useState(account?.type || presetType || 'Checking');
   const [currencyCode, setCurrencyCode] = useState(account?.currencyCode || settings.defaultCurrencyCode || 'USD');
   const dec = currencyByCode[currencyCode]?.decimals ?? 2;
   const [opening, setOpening] = useState(account ? centsToPlain(account.openingBalanceCents, currencyByCode[account.currencyCode]?.decimals ?? 2) : '');
@@ -65,6 +65,19 @@ export default function AccountModal({ account }) {
           {isEdit && (
             <Button variant="danger-ghost" onClick={remove}>
               <Trash2 size={15} /> Delete
+            </Button>
+          )}
+          {isEdit && (
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setAccountArchived(account.id, !account.archived);
+                pushToast(account.archived ? 'Account is back on the home screen.' : 'Account archived. Find it under Archived on the home screen.', 'success');
+                closeModal();
+              }}
+              title="Archived accounts keep their history but leave the home screen and totals"
+            >
+              📦 {account.archived ? 'Unarchive' : 'Archive'}
             </Button>
           )}
           <div className="ml-auto flex gap-2">

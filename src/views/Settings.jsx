@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { Database, Download, HardDrive, Keyboard, Lock, Plus, Trash2, TriangleAlert, Upload } from 'lucide-react';
 import { Button, Card, Field, Input, Select, Segmented, Toggle, confirmDialog, cx } from '../components/ui.jsx';
 import { DATE_FORMATS, formatDate } from '../lib/dates.js';
-import { PROJECTION_WINDOWS } from '../lib/settings.js';
+import { LOCK_DELAYS, PROJECTION_WINDOWS } from '../lib/settings.js';
+import { removePin } from '../lib/lock.js';
 import { deleteCurrency, eraseAll, pushToast, saveCurrency, saveSettings } from '../lib/store.js';
 import { exportEncryptedBackup, exportJsonBackup, loadDemo, restoreFromFile } from '../lib/dataActions.js';
-import { useLedger } from '../lib/hooks.js';
+import { navigate, openModal, useLedger } from '../lib/hooks.js';
 
 function Section({ title, description, children }) {
   return (
@@ -27,7 +28,7 @@ function Row({ label, children }) {
 }
 
 export default function Settings() {
-  const { settings, currencies, accounts, transactions, schedules, today, storageOk, error } = useLedger();
+  const { settings, currencies, accounts, transactions, schedules, today, storageOk, error, lock } = useLedger();
   const [restoreError, setRestoreError] = useState('');
   const [newCur, setNewCur] = useState({ code: '', symbol: '', name: '', decimals: '2' });
   const [curError, setCurError] = useState('');
@@ -83,6 +84,59 @@ export default function Settings() {
   return (
     <div className="mx-auto max-w-3xl space-y-4 pb-20">
       <h1 className="font-display text-2xl font-semibold">Settings</h1>
+
+      <div className="grid grid-cols-3 gap-2 lg:hidden">
+        {[
+          ['🎯', 'Budgets', '/budgets'],
+          ['🔁', 'Repeating', '/schedules'],
+          ['📊', 'Reports', '/reports'],
+        ].map(([emoji, label, path]) => (
+          <button key={path} onClick={() => navigate(path)} className="flex flex-col items-center gap-1 rounded-2xl border border-line bg-surface py-3 text-xs font-semibold active:scale-95">
+            <span className="text-xl" aria-hidden="true">{emoji}</span>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <Section title="App lock" description="Ask for a PIN when ArthaFlow opens. The PIN stays on this device and is never put in a backup.">
+        {lock ? (
+          <>
+            <Row label="🔒 PIN is on">
+              <div className="flex gap-2">
+                <Button size="sm" onClick={() => openModal('pin')}>
+                  Change PIN
+                </Button>
+                <Button
+                  size="sm"
+                  variant="danger-ghost"
+                  onClick={async () => {
+                    const ok = await confirmDialog({ title: 'Turn off the app lock?', message: 'Anyone with this phone can open ArthaFlow.', confirmLabel: 'Turn off', danger: true });
+                    if (ok) {
+                      removePin();
+                      pushToast('App lock is off.', 'success');
+                    }
+                  }}
+                >
+                  Turn off
+                </Button>
+              </div>
+            </Row>
+            <Row label="Lock again after leaving the app for">
+              <Select value={settings.lockAfterMinutes} onChange={(e) => saveSettings({ lockAfterMinutes: Number(e.target.value) })} className="w-48">
+                {LOCK_DELAYS.map((m) => (
+                  <option key={m} value={m}>
+                    {m === 0 ? 'Right away' : `${m} minute${m === 1 ? '' : 's'}`}
+                  </option>
+                ))}
+              </Select>
+            </Row>
+          </>
+        ) : (
+          <Button onClick={() => openModal('pin')}>
+            <Lock size={14} /> Set a PIN
+          </Button>
+        )}
+      </Section>
 
       {!storageOk && (
         <div className="flex items-start gap-2 rounded-lg border border-neg bg-neg/8 p-3 text-sm">

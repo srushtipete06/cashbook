@@ -56,6 +56,9 @@
   --hero-from: #5b45c9;
   --hero-to: #7e66e3;
   --hero-ink: #ffffff;
+  /* Cash in / cash out in charts: blue and amber, checked for colour-blind separation */
+  --chart-in: #2f7de1;
+  --chart-out: #b7791f;
 }
 
 [data-theme='dark'] {
@@ -84,6 +87,8 @@
   --hero-from: #3d2d99;
   --hero-to: #5b45c9;
   --hero-ink: #ffffff;
+  --chart-in: #4f8fe8;
+  --chart-out: #d98a26;
 }
 
 [data-theme='high-contrast'] {
@@ -112,6 +117,8 @@
   --hero-from: #000000;
   --hero-to: #000000;
   --hero-ink: #ffffff;
+  --chart-in: #66ccff;
+  --chart-out: #ffb000;
 }
 
 html,
@@ -234,4 +241,36 @@ input[type='date']::-webkit-calendar-picker-indicator {
   .animate-pop {
     animation: none;
   }
+}
+
+/* Printing a report (Save as PDF): only the report itself. */
+@media print {
+  aside,
+  nav,
+  header,
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #fff;
+  }
+  main {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+}
+
+/* Lock screen keypad */
+.pin-dot {
+  transition: transform 120ms ease-out, background-color 120ms;
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-8px); }
+  40%, 80% { transform: translateX(8px); }
+}
+
+.animate-shake {
+  animation: shake 320ms ease-in-out;
 }

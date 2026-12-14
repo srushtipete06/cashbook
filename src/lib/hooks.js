@@ -53,7 +53,8 @@ function parseHash() {
   const h = window.location.hash.replace(/^#\/?/, '');
   const [view = '', id = ''] = h.split('/');
   if (view === 'account' && id) return { view: 'account', id: decodeURIComponent(id) };
-  if (view === 'schedules' || view === 'settings') return { view };
+  if (view === 'khata') return { view, id: id ? decodeURIComponent(id) : undefined };
+  if (['schedules', 'settings', 'reports', 'budgets'].includes(view)) return { view };
   return { view: 'dashboard' };
 }
 

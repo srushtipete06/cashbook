@@ -1,5 +1,5 @@
-// Cashbook service worker: caches the app shell so the app opens offline.
-const CACHE = 'cashbook-v1';
+// ArthaFlow service worker: caches the app shell so the app opens offline.
+const CACHE = 'arthaflow-v2';
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg'];
 
 self.addEventListener('install', (event) => {

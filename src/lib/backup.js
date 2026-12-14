@@ -2,9 +2,10 @@ import { isValidISO } from './dates.js';
 import { ACCOUNT_TYPES, STATUSES } from './ledger.js';
 import { FREQUENCIES } from './schedules.js';
 import { DEFAULT_SETTINGS, normalizeSettings } from './settings.js';
+import { normalizeGstRate, normalizeMode, normalizeTime } from './india.js';
 
 export const BACKUP_FORMAT = 'cashbook-backup';
-export const BACKUP_VERSION = 1;
+export const BACKUP_VERSION = 2; // v2 adds payment mode, GST, budgets and khata. v1 files still restore.
 
 export function buildBackup(state) {
   return {
@@ -17,6 +18,9 @@ export function buildBackup(state) {
       schedules: state.schedules,
       currencies: state.currencies,
       settings: state.settings,
+      budgets: state.budgets || [],
+      parties: state.parties || [],
+      khata: state.khata || [],
     },
   };
 }
@@ -45,8 +49,8 @@ function str(v, path, { optional = false } = {}) {
  * or throws with a message that points at the first problem found. Nothing is written here.
  */
 export function validateBackup(obj) {
-  if (!obj || typeof obj !== 'object') fail('The file is not a Cashbook backup.');
-  if (obj.format !== BACKUP_FORMAT) fail('The file is not a Cashbook backup (unknown format).');
+  if (!obj || typeof obj !== 'object') fail('The file is not an ArthaFlow backup.');
+  if (obj.format !== BACKUP_FORMAT) fail('The file is not an ArthaFlow backup (unknown format).');
   if (!isInt(obj.version) || obj.version > BACKUP_VERSION) fail('This backup was made by a newer version of the app.');
   const d = obj.data;
   if (!d || typeof d !== 'object') fail('Backup has no data section.');
@@ -91,6 +95,7 @@ export function validateBackup(obj) {
       showProjectedInList: a.showProjectedInList !== false,
       createdAt: typeof a.createdAt === 'string' ? a.createdAt : new Date().toISOString(),
       sortIndex: isInt(a.sortIndex) ? a.sortIndex : i,
+      archived: a.archived === true,
     };
   });
 
@@ -140,6 +145,7 @@ export function validateBackup(obj) {
       skippedDates: dateList(s.skippedDates, 'skippedDates'),
       modifiedOccurrences: mods,
       appliedOccurrences: dateList(s.appliedOccurrences, 'appliedOccurrences'),
+      paymentMode: normalizeMode(s.paymentMode),
     };
   });
 
@@ -178,6 +184,9 @@ export function validateBackup(obj) {
       scheduleOccurrenceDate: isValidISO(t.scheduleOccurrenceDate) ? t.scheduleOccurrenceDate : null,
       isFutureProjected: Boolean(t.isFutureProjected),
       splits,
+      paymentMode: normalizeMode(t.paymentMode),
+      gstRate: normalizeGstRate(t.gstRate),
+      time: normalizeTime(t.time),
     };
   });
 
@@ -190,8 +199,60 @@ export function validateBackup(obj) {
     if (other.accountId === t.accountId) fail(`Transfer ${t.id} has both halves in the same account.`);
   }
 
+  // v2 lists (absent in v1 backups).
+  for (const key of ['budgets', 'parties', 'khata']) {
+    if (d[key] != null && !Array.isArray(d[key])) fail(`Backup "${key}" must be a list.`);
+  }
+  const budgetIds = new Set();
+  const budgetCats = new Set();
+  const budgets = (d.budgets || []).map((b, i) => {
+    const p = `budgets[${i}]`;
+    const id = str(b?.id, `${p}.id`);
+    if (budgetIds.has(id)) fail(`Budget id ${id} appears twice.`);
+    budgetIds.add(id);
+    const category = str(b.category, `${p}.category`, { optional: true }).trim();
+    if (budgetCats.has(category.toLowerCase())) fail(`Two budgets cover "${category || 'overall'}".`);
+    budgetCats.add(category.toLowerCase());
+    if (!isInt(b.limitCents) || b.limitCents <= 0) fail(`${p}.limitCents must be a positive whole number.`);
+    return { id, category, limitCents: b.limitCents, createdAt: typeof b.createdAt === 'string' ? b.createdAt : '' };
+  });
+  const partyIds = new Set();
+  const parties = (d.parties || []).map((x, i) => {
+    const p = `parties[${i}]`;
+    const id = str(x?.id, `${p}.id`);
+    if (partyIds.has(id)) fail(`Party id ${id} appears twice.`);
+    partyIds.add(id);
+    return {
+      id,
+      name: str(x.name, `${p}.name`),
+      phone: str(x.phone, `${p}.phone`, { optional: true }),
+      notes: str(x.notes, `${p}.notes`, { optional: true }),
+      createdAt: typeof x.createdAt === 'string' ? x.createdAt : '',
+    };
+  });
+  const khataIds = new Set();
+  const khata = (d.khata || []).map((e, i) => {
+    const p = `khata[${i}]`;
+    const id = str(e?.id, `${p}.id`);
+    if (khataIds.has(id)) fail(`Khata entry id ${id} appears twice.`);
+    khataIds.add(id);
+    if (!partyIds.has(e.partyId)) fail(`${p} points to a person who is not in the backup.`);
+    if (!isValidISO(e.date)) fail(`${p}.date is not a valid date.`);
+    if (!isInt(e.amountCents) || e.amountCents === 0) fail(`${p}.amountCents must be a non-zero whole number.`);
+    return {
+      id,
+      partyId: e.partyId,
+      date: e.date,
+      amountCents: e.amountCents,
+      notes: str(e.notes, `${p}.notes`, { optional: true }),
+      paymentMode: normalizeMode(e.paymentMode),
+      txId: typeof e.txId === 'string' && txIds.has(e.txId) ? e.txId : null,
+      createdAt: typeof e.createdAt === 'string' ? e.createdAt : '',
+    };
+  });
+
   const settings = normalizeSettings(d.settings && typeof d.settings === 'object' ? d.settings : DEFAULT_SETTINGS);
-  return { accounts, transactions, schedules, currencies, settings };
+  return { accounts, transactions, schedules, currencies, settings, budgets, parties, khata };
 }
 
 export { BackupError };

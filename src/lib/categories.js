@@ -20,6 +20,7 @@ const RULES = [
   [/invest|sip|mutual|stock|dividend|gain|fd/i, '📈', 'note-20'],
   [/tax/i, '🧾', 'note-500'],
   [/transfer/i, '🔁', 'note-100'],
+  [/udhaar|lent|borrow/i, '🤝', 'note-200'],
   [/reimburse|refund|upi|splitwise|friend/i, '🤝', 'note-50'],
   [/household|clean|furniture/i, '🧺', 'note-10'],
   [/education|course|book|school|college|fees/i, '📚', 'note-100'],

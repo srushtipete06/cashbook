@@ -5,6 +5,7 @@ import { DEFAULT_SETTINGS, normalizeSettings } from './settings.js';
 import { todayISO } from './dates.js';
 import { dueOccurrences, effectiveOccurrence } from './schedules.js';
 import { validateBackup } from './backup.js';
+import { normalizeGstRate, normalizeMode, normalizeTime } from './india.js';
 
 export function uid() {
   if (globalThis.crypto?.randomUUID) return crypto.randomUUID();
@@ -23,6 +24,10 @@ let state = {
   schedules: [],
   currencies: BUILTIN_CURRENCIES,
   settings: DEFAULT_SETTINGS,
+  budgets: [],
+  parties: [],
+  khata: [],
+  lock: null, // { salt, hash, iterations } when an app PIN is set; never part of a backup
 };
 
 const listeners = new Set();
@@ -104,6 +109,7 @@ export async function initStore() {
     const currencies = data.currencies?.length ? data.currencies : BUILTIN_CURRENCIES;
     const settingsRec = (data.meta || []).find((m) => m.key === 'settings');
     const settings = normalizeSettings(settingsRec?.value);
+    const lockRec = (data.meta || []).find((m) => m.key === 'lock');
     setState({
       status: 'ready',
       accounts: sortAccounts(data.accounts || []),
@@ -111,6 +117,10 @@ export async function initStore() {
       schedules: data.schedules || [],
       currencies,
       settings,
+      budgets: data.budgets || [],
+      parties: sortParties(data.parties || []),
+      khata: data.khata || [],
+      lock: lockRec?.value || null,
     });
     if (!data.currencies?.length || !settingsRec) {
       persist({ currencies: { put: currencies }, meta: { put: [settingsRecord(settings)] } });
@@ -181,6 +191,9 @@ export function saveTransaction(draft) {
     amountCents,
     status: draft.status || 'Uncleared',
     splits,
+    paymentMode: normalizeMode(draft.paymentMode),
+    gstRate: existing?.linkedTransferId ? null : normalizeGstRate(draft.gstRate),
+    time: normalizeTime(draft.time),
   };
 
   const puts = [];
@@ -229,7 +242,7 @@ export function saveTransaction(draft) {
   return saved;
 }
 
-export function createTransfer({ fromAccountId, toAccountId, date, amountCents, toAmountCents, notes, status }) {
+export function createTransfer({ fromAccountId, toAccountId, date, amountCents, toAmountCents, notes, status, paymentMode }) {
   const from = state.accounts.find((a) => a.id === fromAccountId);
   const to = state.accounts.find((a) => a.id === toAccountId);
   if (!from || !to || from.id === to.id) throw new Error('Choose two different accounts.');
@@ -247,6 +260,8 @@ export function createTransfer({ fromAccountId, toAccountId, date, amountCents, 
     scheduleOccurrenceDate: null,
     isFutureProjected: date > state.today,
     splits: null,
+    paymentMode: normalizeMode(paymentMode),
+    gstRate: null,
   };
   const a = {
     ...common,
@@ -326,6 +341,8 @@ export function importTransactions(accountId, drafts) {
       scheduleOccurrenceDate: null,
       isFutureProjected: d.date > state.today,
       splits: null,
+      paymentMode: normalizeMode(d.paymentMode),
+      gstRate: null,
     };
     txs.push(t);
     created.push(t);
@@ -348,11 +365,21 @@ export function saveAccount(draft) {
     showProjectedInList: draft.showProjectedInList !== false,
     createdAt: existing?.createdAt || new Date().toISOString(),
     sortIndex: existing?.sortIndex ?? state.accounts.length,
+    archived: Boolean(draft.archived ?? existing?.archived),
   };
   const accounts = existing ? state.accounts.map((a) => (a.id === acc.id ? acc : a)) : [...state.accounts, acc];
   setState({ accounts: sortAccounts(accounts) });
   persist({ accounts: { put: [acc] } });
   return acc;
+}
+
+/** Archived accounts keep their history but leave the home screen, totals and pickers. */
+export function setAccountArchived(id, archived) {
+  const acc = state.accounts.find((a) => a.id === id);
+  if (!acc) return;
+  const next = { ...acc, archived };
+  setState({ accounts: state.accounts.map((a) => (a.id === id ? next : a)) });
+  persist({ accounts: { put: [next] } });
 }
 
 export function deleteAccount(id) {
@@ -406,6 +433,7 @@ export function saveSchedule(draft, { postPast = false } = {}) {
     frequency: draft.frequency,
     startDate: draft.startDate,
     endDate: draft.endDate || null,
+    paymentMode: normalizeMode(draft.paymentMode),
   };
   let s;
   if (!existing) {
@@ -507,6 +535,8 @@ function occurrenceToTx(s, date, txs) {
     scheduleOccurrenceDate: date,
     isFutureProjected: date > state.today,
     splits: null,
+    paymentMode: normalizeMode(s.paymentMode),
+    gstRate: null,
   };
 }
 
@@ -593,7 +623,10 @@ export async function restoreFromBackup(backupObject) {
       transactions: clean.transactions,
       schedules: clean.schedules,
       currencies: clean.currencies,
-      meta: [settingsRecord(clean.settings)],
+      budgets: clean.budgets,
+      parties: clean.parties,
+      khata: clean.khata,
+      meta: [settingsRecord(clean.settings), ...lockRecords()],
     });
   }
   setState({
@@ -602,6 +635,9 @@ export async function restoreFromBackup(backupObject) {
     schedules: clean.schedules,
     currencies: clean.currencies,
     settings: clean.settings,
+    budgets: clean.budgets,
+    parties: sortParties(clean.parties),
+    khata: clean.khata,
   });
   refreshToday();
   runAutoPost({ silent: false });
@@ -612,7 +648,112 @@ export async function eraseAll() {
   await writeChain;
   const settings = normalizeSettings({ ...DEFAULT_SETTINGS, theme: state.settings.theme });
   if (state.storageOk) {
-    await replaceAll({ accounts: [], transactions: [], schedules: [], currencies: BUILTIN_CURRENCIES, meta: [settingsRecord(settings)] });
+    await replaceAll({
+      accounts: [],
+      transactions: [],
+      schedules: [],
+      currencies: BUILTIN_CURRENCIES,
+      budgets: [],
+      parties: [],
+      khata: [],
+      meta: [settingsRecord(settings), ...lockRecords()],
+    });
   }
-  setState({ accounts: [], transactions: [], schedules: [], currencies: BUILTIN_CURRENCIES, settings });
+  setState({ accounts: [], transactions: [], schedules: [], currencies: BUILTIN_CURRENCIES, settings, budgets: [], parties: [], khata: [] });
+}
+
+/* ----------------------------------------------------------------- budgets */
+
+/** One monthly limit per category; an empty category is the overall monthly budget. */
+export function saveBudget({ id, category, limitCents }) {
+  const cat = (category || '').trim();
+  const clash = state.budgets.find((b) => b.category.toLowerCase() === cat.toLowerCase() && b.id !== id);
+  if (clash) throw new Error(cat ? `There is already a budget for ${cat}.` : 'There is already an overall budget.');
+  const existing = id ? state.budgets.find((b) => b.id === id) : null;
+  const b = { id: existing?.id || uid(), category: cat, limitCents, createdAt: existing?.createdAt || new Date().toISOString() };
+  setState({ budgets: existing ? state.budgets.map((x) => (x.id === b.id ? b : x)) : [...state.budgets, b] });
+  persist({ budgets: { put: [b] } });
+  return b;
+}
+
+export function deleteBudget(id) {
+  setState({ budgets: state.budgets.filter((b) => b.id !== id) });
+  persist({ budgets: { del: [id] } });
+}
+
+/* ------------------------------------------------------- khata (udhaar) */
+
+function sortParties(list) {
+  return [...list].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function saveParty({ id, name, phone, notes }) {
+  const existing = id ? state.parties.find((p) => p.id === id) : null;
+  const p = {
+    id: existing?.id || uid(),
+    name: name.trim(),
+    phone: (phone || '').trim(),
+    notes: (notes || '').trim(),
+    createdAt: existing?.createdAt || new Date().toISOString(),
+  };
+  setState({ parties: sortParties(existing ? state.parties.map((x) => (x.id === p.id ? p : x)) : [...state.parties, p]) });
+  persist({ parties: { put: [p] } });
+  return p;
+}
+
+export function deleteParty(id) {
+  const gone = state.khata.filter((e) => e.partyId === id).map((e) => e.id);
+  setState({ parties: state.parties.filter((p) => p.id !== id), khata: state.khata.filter((e) => e.partyId !== id) });
+  persist({ parties: { del: [id] }, khata: { del: gone } });
+}
+
+/**
+ * amountCents > 0: you gave money (they owe you more). < 0: you got money (you owe them / they paid back).
+ * With recordInAccountId, the same money is also written to that account's register.
+ */
+export function saveKhataEntry({ id, partyId, date, amountCents, notes, paymentMode, recordInAccountId }) {
+  const existing = id ? state.khata.find((e) => e.id === id) : null;
+  const e = {
+    id: existing?.id || uid(),
+    partyId,
+    date,
+    amountCents,
+    notes: (notes || '').trim(),
+    paymentMode: normalizeMode(paymentMode),
+    txId: existing?.txId || null,
+    createdAt: existing?.createdAt || new Date().toISOString(),
+  };
+  if (!existing && recordInAccountId) {
+    const party = state.parties.find((p) => p.id === partyId);
+    const tx = saveTransaction({
+      accountId: recordInAccountId,
+      date,
+      payee: party?.name || '',
+      category: 'Udhaar',
+      notes: e.notes || (amountCents > 0 ? 'Lent' : 'Received back / borrowed'),
+      amountCents: -amountCents,
+      status: 'Uncleared',
+      paymentMode,
+    });
+    e.txId = tx.id;
+  }
+  setState({ khata: existing ? state.khata.map((x) => (x.id === e.id ? e : x)) : [...state.khata, e] });
+  persist({ khata: { put: [e] } });
+  return e;
+}
+
+export function deleteKhataEntry(id) {
+  setState({ khata: state.khata.filter((e) => e.id !== id) });
+  persist({ khata: { del: [id] } });
+}
+
+/* ------------------------------------------------------------------ app PIN */
+
+function lockRecords() {
+  return state.lock ? [{ key: 'lock', value: state.lock }] : [];
+}
+
+export function setLockRecord(lock) {
+  setState({ lock });
+  persist({ meta: lock ? { put: [{ key: 'lock', value: lock }] } : { del: ['lock'] } });
 }
